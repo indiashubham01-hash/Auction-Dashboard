@@ -1,0 +1,28 @@
+# Dependencies & build
+node_modules/
+.next/
+out/
+.pnpm-store/
+
+# Local server SQLite database & uploaded player photos
+data/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+
+# Impeccable local scratch/diff/build crops (design tokens in .impeccable/design.json remain tracked)
+.impeccable/build/
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/refs/
+.impeccable/questions/
+.impeccable/surfaces/
+.impeccable/brief-body.md

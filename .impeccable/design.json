@@ -1,0 +1,36 @@
+{
+  "name": "MLV Tournament Cricket Auction",
+  "world": "Velvet Podium & Brass Marquee",
+  "directionSeed": "seed:207aa8b85864030f",
+  "compReference": ".impeccable/mocks/comp-2.png",
+  "colors": {
+    "ground": "#0b0918",
+    "surface": "#120b21",
+    "surfaceElevated": "#1b0d2d",
+    "crimson": "#6b1523",
+    "crimsonBright": "#b4193a",
+    "goldBright": "#f6ce6c",
+    "goldBrass": "#c99031",
+    "cyanLeader": "#22d3ee",
+    "ink": "#f6f1e2",
+    "inkMuted": "#cab6a6"
+  },
+  "typography": {
+    "display": "Barlow Condensed",
+    "ui": "Plus Jakarta Sans"
+  },
+  "rules": {
+    "startingPurse": 10000,
+    "basePrice": 100,
+    "bidIncrement": 100,
+    "minSquadSize": 11,
+    "maxSquadSize": 15,
+    "buildings": [
+      "Parmeshwar Niwas",
+      "Shiv Niwas",
+      "Ganesh Niwas",
+      "New Building",
+      "Mess Building"
+    ]
+  }
+}

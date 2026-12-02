@@ -1,0 +1,109 @@
+@import "./fonts.css";
+@import "./layout-stage.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --velvet-ground: #0b0918;
+  --velvet-deep: #120b21;
+  --velvet-plum: #1b0d2d;
+  --crimson-plaque: #6b1523;
+  --crimson-bright: #b4193a;
+  --gold-bright: #f6ce6c;
+  --gold-brass: #c99031;
+  --cyan-leader: #22d3ee;
+  --ivory-ink: #f6f1e2;
+  --ivory-muted: #cab6a6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--velvet-ground);
+  color: var(--ivory-ink);
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: #f6ce6c;
+  color: #120b21;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0918;
+}
+::-webkit-scrollbar-thumb {
+  background: #3d284d;
+  border-radius: 4px;
+  border: 1px solid #8a6427;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c99031;
+}
+
+/* Velvet Podium & Brass Marquee 16:9 Stage Container */
+.stage-frame {
+  position: relative;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  aspect-ratio: 1376 / 768;
+  overflow: hidden;
+  container-type: inline-size;
+  background:
+    radial-gradient(ellipse 64% 48% at 50% 34%, rgba(62, 34, 98, 0.42) 0%, rgba(18, 11, 33, 0) 70%),
+    linear-gradient(180deg, #0b0918 0%, #150b26 52%, #090713 100%);
+}
+
+.stage-curtain-bg {
+  position: absolute;
+  inset: 0;
+  background-image: url("/assets/plates/velvet-curtain-texture.png");
+  background-repeat: repeat;
+  background-size: 160px 304px;
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+.stage-apron-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 76.5%;
+  bottom: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(212, 164, 74, 0.42) 0px,
+    rgba(212, 164, 74, 0.12) 2px,
+    #120922 6px,
+    #090712 100%
+  );
+  border-top: 1px solid rgba(246, 206, 108, 0.35);
+  pointer-events: none;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
