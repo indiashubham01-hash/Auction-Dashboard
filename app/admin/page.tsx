@@ -72,7 +72,7 @@ function AdminConsoleInner() {
     refreshSnapshot,
   } = useAuction();
 
-  const [adminUser, setAdminUser] = useState("admin");
+  const [adminUser, setAdminUser] = useState("");
   const [adminPass, setAdminPass] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -163,6 +163,7 @@ function AdminConsoleInner() {
     setSigningIn(true);
     try {
       await login({ role: "admin", username: adminUser, password: adminPass });
+      setAdminUser("");
       setAdminPass("");
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Invalid admin credentials");
@@ -334,17 +335,20 @@ function AdminConsoleInner() {
                 </div>
               </div>
 
-              <form onSubmit={handleAdminLogin} className="space-y-4">
+              <form onSubmit={handleAdminLogin} autoComplete="off" className="space-y-4">
                 <div>
                   <label htmlFor="adminUsername" className="block text-sm font-semibold text-[#f6f1e2]">
                     Admin Username
                   </label>
                   <input
                     id="adminUsername"
+                    name="admin_username"
                     type="text"
                     required
+                    autoComplete="off"
                     value={adminUser}
                     onChange={(e) => setAdminUser(e.target.value)}
+                    placeholder="Enter admin username"
                     className="mt-1.5 w-full rounded-lg border border-[#c99031]/65 bg-[#090714] px-3.5 py-2.5 text-sm text-[#f6f1e2] focus:border-[#f6ce6c] focus:outline-none"
                   />
                 </div>
@@ -354,8 +358,10 @@ function AdminConsoleInner() {
                   </label>
                   <input
                     id="adminPassword"
+                    name="admin_passcode"
                     type="password"
                     required
+                    autoComplete="new-password"
                     value={adminPass}
                     onChange={(e) => setAdminPass(e.target.value)}
                     placeholder="Enter auctioneer passcode"

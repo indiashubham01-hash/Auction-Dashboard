@@ -29,7 +29,7 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
     ? BUILDING_CONFIGS.find((b) => b.slug === lockedTeamSlug) ?? null
     : null;
 
-  const [selectedSlug, setSelectedSlug] = useState(lockedTeamSlug || "parmeshwar-niwas");
+  const [selectedSlug, setSelectedSlug] = useState(lockedTeamSlug || "");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -49,6 +49,11 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
     setSigningIn(true);
     try {
       const target = lockedTeamSlug || selectedSlug;
+      if (!target) {
+        setAuthError("Please select your participating building.");
+        setSigningIn(false);
+        return;
+      }
       await login({ role: "bidder", username: target, password });
       setPassword("");
     } catch (err) {
@@ -160,7 +165,7 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                 </div>
               )}
 
-              <form onSubmit={handleLogin} className="space-y-4">
+              <form onSubmit={handleLogin} autoComplete="off" className="space-y-4">
                 {!lockedConfig && (
                   <div>
                     <label htmlFor="buildingSelect" className="block text-sm font-semibold text-[#f6f1e2]">
@@ -168,10 +173,14 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                     </label>
                     <select
                       id="buildingSelect"
+                      required
                       value={selectedSlug}
                       onChange={(e) => setSelectedSlug(e.target.value)}
                       className="mt-1.5 w-full rounded-lg border border-[#c99031]/65 bg-[#090714] px-3.5 py-2.5 text-sm text-[#f6f1e2] focus:border-[#67e8f9] focus:outline-none"
                     >
+                      <option value="" disabled>
+                        Select your building...
+                      </option>
                       {BUILDING_CONFIGS.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.name}
@@ -187,8 +196,10 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                   </label>
                   <input
                     id="bidderPassword"
+                    name="building_passcode"
                     type="password"
                     required
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter building passcode"
