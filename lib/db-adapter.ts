@@ -461,3 +461,39 @@ export async function resetAuction(mode: "soft" | "full"): Promise<void> {
   }
   emitAuctionUpdate("auction_reset");
 }
+
+export async function deletePlayer(playerId: string): Promise<{
+  deletedName: string;
+  refundedTeamId: string | null;
+  refundedAmount: number;
+}> {
+  if (!hasSupabaseBackend()) {
+    const res = sqliteDb.deletePlayer(playerId);
+    return {
+      deletedName: res.deletedName,
+      refundedTeamId: res.refundedTeamId,
+      refundedAmount: res.refundedAmount,
+    };
+  }
+  const sb = getSupabaseServerClient()!;
+  const { data, error } = await sb.rpc("delete_player", {
+    p_session: SESSION_ID,
+    p_player: playerId,
+  });
+  if (error) throw new Error(error.message);
+
+  const photoUrl = String(data?.photo_url || "");
+  if (photoUrl.includes("/player-photos/")) {
+    const objectName = photoUrl.split("/player-photos/").pop();
+    if (objectName) {
+      await sb.storage.from("player-photos").remove([objectName]).catch(() => {});
+    }
+  }
+
+  emitAuctionUpdate("player_deleted");
+  return {
+    deletedName: String(data?.deleted_name || "Player"),
+    refundedTeamId: data?.refunded_team_id ? String(data.refunded_team_id) : null,
+    refundedAmount: Number(data?.refunded_amount || 0),
+  };
+}

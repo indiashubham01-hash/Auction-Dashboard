@@ -55,6 +55,11 @@ interface AuctionContextValue {
       photo_data_url?: string;
     }
   ) => Promise<PlayerRecord>;
+  adminDeletePlayer: (playerId: string) => Promise<{
+    deletedName: string;
+    refundedTeamId: string | null;
+    refundedAmount: number;
+  }>;
   placeBid: (teamId?: string) => Promise<{ amount: number; teamId: string }>;
   adminAction: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
@@ -264,6 +269,24 @@ export function AuctionProvider({
     [refreshSnapshot]
   );
 
+  const adminDeletePlayer = useCallback(
+    async (playerId: string) => {
+      const res = await fetch(`/api/players/${encodeURIComponent(playerId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Player deletion failed");
+      broadcastSync();
+      await refreshSnapshot();
+      return {
+        deletedName: String(data.deletedName || "Player"),
+        refundedTeamId: data.refundedTeamId ? String(data.refundedTeamId) : null,
+        refundedAmount: Number(data.refundedAmount || 0),
+      };
+    },
+    [refreshSnapshot]
+  );
+
   const placeBid = useCallback(
     async (teamId?: string) => {
       const res = await fetch("/api/auction/bid", {
@@ -311,6 +334,7 @@ export function AuctionProvider({
         logout,
         registerPlayer,
         adminUpdatePlayer,
+        adminDeletePlayer,
         placeBid,
         adminAction,
       }}

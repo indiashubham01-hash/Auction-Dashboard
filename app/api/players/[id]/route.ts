@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE_NAME, verifyAuthCookie } from "@/lib/auth-config";
-import { adminUpdatePlayer } from "@/lib/db-adapter";
+import { adminUpdatePlayer, deletePlayer } from "@/lib/db-adapter";
 
 export async function PATCH(
   request: Request,
@@ -21,6 +21,28 @@ export async function PATCH(
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Update failed." },
+      { status: 400 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const cookieStore = await cookies();
+  const user = verifyAuthCookie(cookieStore.get(AUTH_COOKIE_NAME)?.value);
+  if (user?.role !== "admin") {
+    return NextResponse.json({ error: "Admin authentication required." }, { status: 403 });
+  }
+
+  try {
+    const { id } = await context.params;
+    const deleted = await deletePlayer(id);
+    return NextResponse.json({ ok: true, ...deleted });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Delete failed." },
       { status: 400 }
     );
   }

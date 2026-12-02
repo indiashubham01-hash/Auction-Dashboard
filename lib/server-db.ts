@@ -27,7 +27,7 @@ import {
 } from "./bidding-engine";
 import { emitAuctionUpdate } from "./sse-bus";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR = process.env.MLV_DATA_DIR || path.join(process.cwd(), "data");
 const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 const DB_PATH = path.join(DATA_DIR, "auction.db");
 
@@ -828,4 +828,80 @@ export function resetAuction(mode: "soft" | "full"): void {
   });
 
   emitAuctionUpdate("auction_reset");
+}
+
+export function deletePlayer(playerId: string): {
+  deletedName: string;
+  refundedTeamId: string | null;
+  refundedAmount: number;
+  photoUrl: string;
+} {
+  const result = runWriteTransaction((db) => {
+    const pRow = db.prepare("SELECT * FROM players WHERE id = ?").get(playerId) as
+      | Record<string, unknown>
+      | undefined;
+    if (!pRow) {
+      throw new Error("Player record not found.");
+    }
+
+    const fullName = String(pRow.full_name);
+    const status = String(pRow.status);
+    const winningTeamId = pRow.winning_team_id ? String(pRow.winning_team_id) : null;
+    const finalPrice = pRow.final_price !== null && pRow.final_price !== undefined ? Number(pRow.final_price) : 0;
+    const photoUrl = String(pRow.photo_url || "");
+    const now = new Date().toISOString();
+
+    let refundedTeamId: string | null = null;
+    let refundedAmount = 0;
+
+    if (status === "SOLD" && winningTeamId && finalPrice > 0) {
+      db.prepare("UPDATE teams SET remaining_purse = remaining_purse + ? WHERE id = ?").run(
+        finalPrice,
+        winningTeamId
+      );
+      refundedTeamId = winningTeamId;
+      refundedAmount = finalPrice;
+    }
+
+    const sRow = db
+      .prepare("SELECT active_player_id, last_sold_banner FROM auction_sessions WHERE id = 'mlv-main-session'")
+      .get() as { active_player_id: string | null; last_sold_banner: string | null };
+
+    if (sRow.active_player_id === playerId) {
+      db.prepare(`
+        UPDATE auction_sessions
+        SET active_player_id = NULL, highest_bid = 0, highest_team_id = NULL, state = 'IDLE', updated_at = ?
+        WHERE id = 'mlv-main-session'
+      `).run(now);
+    }
+
+    const banner = parseBanner(sRow.last_sold_banner);
+    if (banner?.player_id === playerId) {
+      db.prepare("UPDATE auction_sessions SET last_sold_banner = NULL, updated_at = ? WHERE id = 'mlv-main-session'")
+        .run(now);
+    }
+
+    db.prepare("DELETE FROM bids WHERE player_id = ?").run(playerId);
+    db.prepare("DELETE FROM players WHERE id = ?").run(playerId);
+
+    return {
+      deletedName: fullName,
+      refundedTeamId,
+      refundedAmount,
+      photoUrl,
+    };
+  });
+
+  if (result.photoUrl.startsWith("/api/uploads/")) {
+    const fileName = result.photoUrl.slice("/api/uploads/".length);
+    const fullPath = getUploadFilePath(fileName);
+    if (fullPath) {
+      try {
+        fs.unlinkSync(fullPath);
+      } catch {}
+    }
+  }
+
+  emitAuctionUpdate("player_deleted");
+  return result;
 }

@@ -15,6 +15,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Shuffle,
+  Trash2,
   Unlock,
   UserCheck,
   UserPlus,
@@ -66,6 +67,7 @@ function AdminConsoleInner() {
     placeBid,
     adminAction,
     adminUpdatePlayer,
+    adminDeletePlayer,
     registerPlayer,
     refreshSnapshot,
   } = useAuction();
@@ -115,10 +117,37 @@ function AdminConsoleInner() {
     bio: "",
   });
 
-  // Safety Confirmation Modals (Pause & Reset)
+  // Safety Confirmation Modals (Pause, Reset, Delete Record)
   const [confirmPauseOpen, setConfirmPauseOpen] = useState(false);
   const [confirmResetModal, setConfirmResetModal] = useState<"soft" | "full" | null>(null);
   const [resetConfirmText, setResetConfirmText] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<PlayerRecord | null>(null);
+
+  const handleConfirmDeletePlayer = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    setBusyMsg(`Deleting ${target.full_name}...`);
+    setActionAlert(null);
+    try {
+      const res = await adminDeletePlayer(target.id);
+      const refundText =
+        res.refundedAmount > 0
+          ? ` Refunded ${formatPoints(res.refundedAmount)} PTS back to winning building.`
+          : "";
+      setActionAlert({
+        type: "ok",
+        text: `Deleted player record for ${res.deletedName}.${refundText}`,
+      });
+    } catch (err) {
+      setActionAlert({
+        type: "err",
+        text: err instanceof Error ? err.message : "Could not delete player record.",
+      });
+    } finally {
+      setBusyMsg(null);
+    }
+  };
 
   // Selected building tab in Admin Building Monitor
   const [selectedBuildingId, setSelectedBuildingId] = useState("parmeshwar-niwas");
@@ -1027,6 +1056,15 @@ function AdminConsoleInner() {
                                       Go Live
                                     </button>
                                   )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(p)}
+                                    className="inline-flex items-center gap-1 rounded border border-[#fb7185]/60 bg-[#4a0b17] px-2.5 py-1 text-xs font-semibold text-[#fecdd3] hover:bg-[#6b1523]"
+                                    aria-label={`Delete ${p.full_name}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                                  </button>
                                 </div>
                               </td>
                             </tr>
@@ -1180,9 +1218,18 @@ function AdminConsoleInner() {
                                 {p.phone_number}
                               </p>
                             </div>
-                            <span className="tabular-nums rounded border border-[#f6ce6c]/50 bg-[#2b1f06] px-2.5 py-1 text-xs font-bold text-[#f6ce6c]">
-                              {formatPoints(p.final_price ?? 0)}
-                            </span>
+                            <div className="flex flex-col items-end gap-1.5">
+                              <span className="tabular-nums rounded border border-[#f6ce6c]/50 bg-[#2b1f06] px-2.5 py-1 text-xs font-bold text-[#f6ce6c]">
+                                {formatPoints(p.final_price ?? 0)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(p)}
+                                className="inline-flex items-center gap-1 rounded border border-[#fb7185]/55 bg-[#4a0b17] px-2 py-0.5 text-[11px] font-semibold text-[#fecdd3] hover:bg-[#6b1523]"
+                              >
+                                <Trash2 className="h-3 w-3" /> Delete
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1583,6 +1630,63 @@ function AdminConsoleInner() {
                 className="rounded-lg border border-[#fb7185] bg-[#fb7185] px-4 py-2 text-sm font-extrabold text-[#1a050b] disabled:opacity-40"
               >
                 Execute Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Prompt: Delete Player Record */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border-2 border-[#fb7185] bg-[#1a0b16] p-6">
+            <div className="flex items-center gap-3 border-b border-white/10 pb-3">
+              <img
+                src={deleteTarget.photo_url}
+                alt={deleteTarget.full_name}
+                className="h-12 w-12 shrink-0 rounded-full border border-[#fb7185] object-cover"
+              />
+              <div>
+                <h3
+                  className="m-0 text-2xl font-bold uppercase text-[#fecdd3]"
+                  style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
+                >
+                  Delete Player Record?
+                </h3>
+                <p className="m-0 text-xs text-[#e2dad1]">
+                  {deleteTarget.full_name} · {formatLotNumber(deleteTarget.lot_number)} ({deleteTarget.status})
+                </p>
+              </div>
+            </div>
+
+            <p className="mt-3 text-sm text-[#e2dad1]">
+              This permanently removes the player record, bid history, and uploaded photo from the database.
+            </p>
+
+            {deleteTarget.status === "SOLD" && deleteTarget.winning_team_id && (deleteTarget.final_price ?? 0) > 0 && (
+              <div className="mt-3 rounded-lg border border-[#f6ce6c]/60 bg-[#2b1c07] p-3 text-xs text-[#fde68a]">
+                <strong>Confirmed Purchase Refund:</strong>{" "}
+                {teams.find((t) => t.id === deleteTarget.winning_team_id)?.name ?? deleteTarget.winning_team_id}{" "}
+                will automatically be refunded{" "}
+                <strong className="tabular-nums">{formatPoints(deleteTarget.final_price ?? 0)} PTS</strong>{" "}
+                and this player will be removed from their squad.
+              </div>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-white/20 px-4 py-2 text-sm text-[#e2dad1]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeletePlayer()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#fb7185] bg-[#fb7185] px-4 py-2 text-sm font-extrabold text-[#1a050b]"
+              >
+                <Trash2 className="h-4 w-4" /> Confirm Delete Record
               </button>
             </div>
           </div>

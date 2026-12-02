@@ -244,6 +244,53 @@ begin
 end;
 $$;
 
+-- Atomic Delete Player RPC (refunds winning building purse if player was confirmed SOLD)
+create or replace function delete_player(p_session text, p_player uuid)
+returns jsonb
+language plpgsql
+security definer
+as $$
+declare
+  s auction_sessions;
+  p players;
+  refund_team text := null;
+  refund_pts integer := 0;
+begin
+  select * into p from players where id = p_player for update;
+  if not found then
+    raise exception 'Player record not found';
+  end if;
+
+  select * into s from auction_sessions where id = p_session for update;
+
+  if p.status = 'SOLD' and p.winning_team_id is not null and coalesce(p.final_price, 0) > 0 then
+    update teams set remaining_purse = remaining_purse + p.final_price where id = p.winning_team_id;
+    refund_team := p.winning_team_id;
+    refund_pts := p.final_price;
+  end if;
+
+  if s.active_player_id = p.id then
+    update auction_sessions
+    set active_player_id = null, highest_bid = 0, highest_team_id = null, state = 'IDLE', updated_at = now()
+    where id = p_session;
+  end if;
+
+  if s.last_sold_banner is not null and (s.last_sold_banner->>'player_id') = p.id::text then
+    update auction_sessions set last_sold_banner = null, updated_at = now() where id = p_session;
+  end if;
+
+  delete from bids where player_id = p.id;
+  delete from players where id = p.id;
+
+  return jsonb_build_object(
+    'deleted_name', p.full_name,
+    'refunded_team_id', refund_team,
+    'refunded_amount', refund_pts,
+    'photo_url', p.photo_url
+  );
+end;
+$$;
+
 -- Public-safe player projection view (never leaks room_number / phone_number)
 create or replace view public_players as
 select
