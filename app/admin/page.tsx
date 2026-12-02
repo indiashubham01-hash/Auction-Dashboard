@@ -30,7 +30,7 @@ import { AuctionProvider, useAuction } from "@/lib/auction-store";
 import type {
   BattingStyle,
   BowlingStyle,
-  BuildingName,
+  PlayerBuildingOption,
   PlayerRecord,
   PlayerRole,
   PlayerStatus,
@@ -38,11 +38,11 @@ import type {
 import {
   BATTING_STYLES,
   BOWLING_STYLES,
-  BUILDING_NAMES,
   evaluateBidEligibility,
   formatLotNumber,
   formatPoints,
   formatRoleLabel,
+  PLAYER_BUILDING_OPTIONS,
   PLAYER_ROLES,
 } from "@/lib/bidding-engine";
 import {
@@ -74,7 +74,6 @@ function AdminConsoleInner() {
 
   const [adminUser, setAdminUser] = useState("admin");
   const [adminPass, setAdminPass] = useState("");
-  const [adminHint, setAdminHint] = useState<{ username: string; password: string } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
@@ -97,7 +96,7 @@ function AdminConsoleInner() {
     role: "ALL_ROUNDER" as PlayerRole,
     batting_style: "Right-hand" as BattingStyle,
     bowling_style: "Medium" as BowlingStyle,
-    building: "Parmeshwar Niwas" as BuildingName,
+    building: "Parmeshwar Niwas" as PlayerBuildingOption,
     room_number: "",
     phone_number: "",
     bio: "",
@@ -111,7 +110,7 @@ function AdminConsoleInner() {
     role: "ALL_ROUNDER" as PlayerRole,
     batting_style: "Right-hand" as BattingStyle,
     bowling_style: "Medium" as BowlingStyle,
-    building: "Parmeshwar Niwas" as BuildingName,
+    building: "Parmeshwar Niwas" as PlayerBuildingOption,
     room_number: "",
     phone_number: "",
     bio: "",
@@ -151,15 +150,6 @@ function AdminConsoleInner() {
 
   // Selected building tab in Admin Building Monitor
   const [selectedBuildingId, setSelectedBuildingId] = useState("parmeshwar-niwas");
-
-  useEffect(() => {
-    fetch("/api/auth/hints")
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.enabled && d.admin) setAdminHint(d.admin);
-      })
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (user?.role === "admin") {
@@ -388,27 +378,6 @@ function AdminConsoleInner() {
                 </button>
               </form>
             </div>
-
-            {adminHint && (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-[#c99031]/40 bg-[#110c21] px-4 py-3 text-xs">
-                <div>
-                  <p className="m-0 font-bold text-[#f6ce6c]">Demo Admin Credentials</p>
-                  <p className="m-0 mt-0.5 font-mono text-[#e2dad1]">
-                    {adminHint.username} / {adminHint.password}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminUser(adminHint.username);
-                    setAdminPass(adminHint.password);
-                  }}
-                  className="rounded border border-[#67e8f9]/60 bg-[#0b2a38] px-3 py-1.5 font-semibold text-[#a5f3fc]"
-                >
-                  Autofill
-                </button>
-              </div>
-            )}
           </div>
         ) : (
           <div className="space-y-6">
@@ -1294,10 +1263,10 @@ function AdminConsoleInner() {
                 <label className="block text-xs font-semibold text-[#e2dad1]">Home Building</label>
                 <select
                   value={editPatch.building}
-                  onChange={(e) => setEditPatch({ ...editPatch, building: e.target.value as BuildingName })}
+                  onChange={(e) => setEditPatch({ ...editPatch, building: e.target.value as PlayerBuildingOption })}
                   className="mt-1 w-full rounded-lg border border-[#c99031]/60 bg-[#090714] px-3 py-2 text-sm text-white"
                 >
-                  {BUILDING_NAMES.map((b) => (
+                  {PLAYER_BUILDING_OPTIONS.map((b) => (
                     <option key={b} value={b}>
                       {b}
                     </option>
@@ -1446,11 +1415,11 @@ function AdminConsoleInner() {
                 <select
                   value={newPlayer.building}
                   onChange={(e) =>
-                    setNewPlayer({ ...newPlayer, building: e.target.value as BuildingName })
+                    setNewPlayer({ ...newPlayer, building: e.target.value as PlayerBuildingOption })
                   }
                   className="mt-1 w-full rounded-lg border border-[#c99031]/60 bg-[#090714] px-3 py-2 text-sm text-white"
                 >
-                  {BUILDING_NAMES.map((b) => (
+                  {PLAYER_BUILDING_OPTIONS.map((b) => (
                     <option key={b} value={b}>
                       {b}
                     </option>

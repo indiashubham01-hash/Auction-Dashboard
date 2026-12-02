@@ -147,7 +147,7 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
                 Register
               </Link>
               <Link
-                href="/bidder"
+                href="/squads"
                 className="r-nav-team-bidder z-30 flex items-center justify-center text-[#e2dad1] no-underline transition-colors hover:text-[#f6ce6c]"
                 data-region="nav-team-bidder"
                 style={{
@@ -156,10 +156,10 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
                   fontWeight: 400,
                 }}
               >
-                Team Bidder
+                Squads
               </Link>
               <Link
-                href="/admin"
+                href="/projector"
                 className="r-nav-admin z-30 flex items-center justify-center text-[#e2dad1] no-underline transition-colors hover:text-[#f6ce6c]"
                 data-region="nav-admin"
                 style={{
@@ -168,7 +168,7 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
                   fontWeight: 400,
                 }}
               >
-                Admin
+                Projector
               </Link>
             </nav>
           ) : (

@@ -11,6 +11,8 @@ export type BuildingName =
   | "New Building"
   | "Mess Building";
 
+export type PlayerBuildingOption = BuildingName | "Others";
+
 export interface TeamRecord {
   id: string;
   slug: string;
@@ -32,7 +34,7 @@ export interface PlayerRecord {
   lot_number: number;
   full_name: string;
   photo_url: string;
-  building: BuildingName;
+  building: PlayerBuildingOption;
   room_number?: string; // Admin-only in API responses
   phone_number?: string; // Admin-only in API responses
   role: PlayerRole;

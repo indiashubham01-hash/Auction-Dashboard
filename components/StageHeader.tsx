@@ -1,7 +1,7 @@
 "use client";
 
+import { Menu, MonitorPlay, Radio, ShieldCheck, UserPlus, X } from "lucide-react";
 import Link from "next/link";
-import { Menu, MonitorPlay, Radio, X } from "lucide-react";
 import { useState } from "react";
 import type { AuctionSessionRecord } from "@/lib/auction-types";
 
@@ -9,25 +9,39 @@ interface StageHeaderProps {
   activeRoute: "stage" | "register" | "bidder" | "admin" | "squads";
   session?: AuctionSessionRecord | null;
   connected?: boolean;
+  isolatedTitle?: string;
 }
 
-const NAV_ITEMS = [
+const PUBLIC_NAV_ITEMS = [
   { key: "stage" as const, label: "Live Stage", href: "/" },
-  { key: "register" as const, label: "Register", href: "/register" },
-  { key: "bidder" as const, label: "Team Bidder", href: "/bidder" },
-  { key: "admin" as const, label: "Admin", href: "/admin" },
   { key: "squads" as const, label: "Squads & Stats", href: "/squads" },
 ];
 
-export function StageHeader({ activeRoute, session, connected = true }: StageHeaderProps) {
+const ADMIN_NAV_ITEMS = [
+  { key: "stage" as const, label: "Live Stage", href: "/" },
+  { key: "register" as const, label: "Register", href: "/register" },
+  { key: "admin" as const, label: "Admin Desk", href: "/admin" },
+  { key: "squads" as const, label: "Squads & Stats", href: "/squads" },
+];
+
+export function StageHeader({
+  activeRoute,
+  session,
+  connected = true,
+  isolatedTitle,
+}: StageHeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const round = session?.current_round ?? 1;
   const playState = session?.state ?? "IDLE";
 
+  // Registration & Bidder portals are strictly isolated: zero cross-links to other dashboards
+  const isIsolatedPortal = activeRoute === "register" || activeRoute === "bidder";
+  const navItems = activeRoute === "admin" ? ADMIN_NAV_ITEMS : PUBLIC_NAV_ITEMS;
+
   return (
     <header className="sticky top-0 z-40 border-b border-[#c99031]/70 bg-gradient-to-b from-[#0a0824] via-[#0d0a20] to-[#0a0819]/95 shadow-[0_6px_24px_rgba(4,2,10,0.75)] backdrop-blur-sm">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-        <Link href="/" className="flex min-w-0 items-center gap-3 no-underline">
+        <div className="flex min-w-0 items-center gap-3">
           <img
             src="/assets/plates/tournament-crest.png"
             alt="MLV Tournament Crest"
@@ -51,80 +65,100 @@ export function StageHeader({ activeRoute, session, connected = true }: StageHea
               </span>
             </p>
           </div>
-        </Link>
-
-        {/* Desktop navigation */}
-        <nav aria-label="Portal Navigation" className="hidden items-center gap-5 lg:flex">
-          {NAV_ITEMS.map((item) => {
-            const isActive = item.key === activeRoute;
-            return (
-              <Link
-                key={item.key}
-                href={item.href}
-                className={`border-b-2 py-1 text-sm font-medium no-underline transition-colors ${
-                  isActive
-                    ? "border-[#f6ce6c] text-[#f6f1e2]"
-                    : "border-transparent text-[#d6cec5] hover:text-[#f6ce6c]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-
-          <Link
-            href="/projector"
-            className="inline-flex items-center gap-2 rounded-lg border border-[#fb7185]/65 bg-gradient-to-b from-[#d81b47] via-[#b4193a] to-[#7c0e28] px-3.5 py-1.5 text-base font-semibold tracking-[0.04em] text-[#fff2f5] no-underline shadow-[0_4px_18px_rgba(180,25,58,0.5)] transition hover:brightness-110"
-            style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
-          >
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${
-                playState === "LIVE"
-                  ? "bg-[#38bdf8] shadow-[0_0_10px_#38bdf8]"
-                  : playState === "PAUSED"
-                  ? "bg-[#fbbf24]"
-                  : "bg-[#f6ce6c]"
-              }`}
-            />
-            <span>
-              {playState === "LIVE"
-                ? `LIVE ROUND ${round}`
-                : playState === "PAUSED"
-                ? `PAUSED · R${round}`
-                : `PROJECTOR · R${round}`}
-            </span>
-            <MonitorPlay className="h-4 w-4 opacity-90" />
-          </Link>
-        </nav>
-
-        {/* Mobile menu button */}
-        <div className="flex items-center gap-2 lg:hidden">
-          <Link
-            href="/projector"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#fb7185]/60 bg-gradient-to-b from-[#d81b47] to-[#7c0e28] px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#fff2f5] no-underline"
-            style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
-          >
-            <span className="h-2 w-2 rounded-full bg-[#38bdf8]" />
-            Projector
-          </Link>
-          <button
-            type="button"
-            onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex items-center justify-center rounded-md border border-[#c99031]/70 bg-[#171226] p-2 text-[#f6f1e2]"
-            aria-label="Toggle navigation menu"
-          >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
         </div>
+
+        {isIsolatedPortal ? (
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#c99031]/65 bg-[#161028] px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#f6ce6c]">
+              {activeRoute === "register" ? (
+                <>
+                  <UserPlus className="h-3.5 w-3.5 text-[#67e8f9]" />
+                  {isolatedTitle || "Player Registration Only"}
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#67e8f9]" />
+                  {isolatedTitle || "Team Bidder Portal"}
+                </>
+              )}
+            </span>
+          </div>
+        ) : (
+          <>
+            {/* Desktop navigation */}
+            <nav aria-label="Portal Navigation" className="hidden items-center gap-5 lg:flex">
+              {navItems.map((item) => {
+                const isActive = item.key === activeRoute;
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    className={`border-b-2 py-1 text-sm font-medium no-underline transition-colors ${
+                      isActive
+                        ? "border-[#f6ce6c] text-[#f6f1e2]"
+                        : "border-transparent text-[#d6cec5] hover:text-[#f6ce6c]"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+
+              <Link
+                href="/projector"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#fb7185]/65 bg-gradient-to-b from-[#d81b47] via-[#b4193a] to-[#7c0e28] px-3.5 py-1.5 text-base font-semibold tracking-[0.04em] text-[#fff2f5] no-underline shadow-[0_4px_18px_rgba(180,25,58,0.5)] transition hover:brightness-110"
+                style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
+              >
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${
+                    playState === "LIVE"
+                      ? "bg-[#38bdf8] shadow-[0_0_10px_#38bdf8]"
+                      : playState === "PAUSED"
+                      ? "bg-[#fbbf24]"
+                      : "bg-[#f6ce6c]"
+                  }`}
+                />
+                <span>
+                  {playState === "LIVE"
+                    ? `LIVE ROUND ${round}`
+                    : playState === "PAUSED"
+                    ? `PAUSED · R${round}`
+                    : `PROJECTOR · R${round}`}
+                </span>
+                <MonitorPlay className="h-4 w-4 opacity-90" />
+              </Link>
+            </nav>
+
+            {/* Mobile menu button */}
+            <div className="flex items-center gap-2 lg:hidden">
+              <Link
+                href="/projector"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#fb7185]/60 bg-gradient-to-b from-[#d81b47] to-[#7c0e28] px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-[#fff2f5] no-underline"
+                style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
+              >
+                <span className="h-2 w-2 rounded-full bg-[#38bdf8]" />
+                Projector
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileOpen((v) => !v)}
+                className="inline-flex items-center justify-center rounded-md border border-[#c99031]/70 bg-[#171226] p-2 text-[#f6f1e2]"
+                aria-label="Toggle navigation menu"
+              >
+                {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
-      {mobileOpen && (
+      {!isIsolatedPortal && mobileOpen && (
         <nav
           aria-label="Mobile Navigation"
           className="border-t border-[#c99031]/40 bg-[#0d0a1a] px-4 py-3 lg:hidden"
         >
           <div className="grid grid-cols-2 gap-2">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const isActive = item.key === activeRoute;
               return (
                 <Link

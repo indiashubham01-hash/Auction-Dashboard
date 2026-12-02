@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
@@ -10,6 +11,7 @@ import type {
   BidRecord,
   BowlingStyle,
   BuildingName,
+  PlayerBuildingOption,
   PlayerRecord,
   PlayerRole,
   PlayerStatus,
@@ -19,15 +21,17 @@ import type {
 import {
   BASE_PRICE,
   BUILDING_CONFIGS,
-  BUILDING_NAMES,
   getMaxPossibleBid,
   getNextBidAmount,
   normalizePhone,
+  PLAYER_BUILDING_OPTIONS,
   STARTING_PURSE,
 } from "./bidding-engine";
 import { emitAuctionUpdate } from "./sse-bus";
 
-const DATA_DIR = process.env.MLV_DATA_DIR || path.join(process.cwd(), "data");
+const DATA_DIR =
+  process.env.MLV_DATA_DIR ||
+  (process.env.VERCEL ? path.join(os.tmpdir(), "mlv-auction-data") : path.join(process.cwd(), "data"));
 const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 const DB_PATH = path.join(DATA_DIR, "auction.db");
 
@@ -216,7 +220,7 @@ function mapPlayerRow(row: Record<string, unknown>, includePrivate: boolean): Pl
     lot_number: Number(row.lot_number),
     full_name: String(row.full_name),
     photo_url: String(row.photo_url),
-    building: String(row.building) as BuildingName,
+    building: String(row.building) as PlayerBuildingOption,
     role: String(row.role) as PlayerRole,
     batting_style: String(row.batting_style) as BattingStyle,
     bowling_style: String(row.bowling_style) as BowlingStyle,
@@ -342,7 +346,7 @@ export interface RegisterPlayerInput {
   role: PlayerRole;
   batting_style: BattingStyle;
   bowling_style: BowlingStyle;
-  building: BuildingName;
+  building: PlayerBuildingOption;
   room_number: string;
   phone_number: string;
   bio?: string;
@@ -363,8 +367,8 @@ export function registerPlayer(
   if (!input.photo_data_url || !input.photo_data_url.startsWith("data:image/")) {
     throw new Error("Profile photo upload is mandatory.");
   }
-  if (!BUILDING_NAMES.includes(input.building)) {
-    throw new Error("Please select one of the 5 tournament buildings.");
+  if (!PLAYER_BUILDING_OPTIONS.includes(input.building)) {
+    throw new Error("Please select your Hostel / Building option.");
   }
   if (!roomNumber) {
     throw new Error("Room number is required.");
@@ -439,7 +443,7 @@ export function adminUpdatePlayer(
     role?: PlayerRole;
     batting_style?: BattingStyle;
     bowling_style?: BowlingStyle;
-    building?: BuildingName;
+    building?: PlayerBuildingOption;
     room_number?: string;
     phone_number?: string;
     bio?: string;

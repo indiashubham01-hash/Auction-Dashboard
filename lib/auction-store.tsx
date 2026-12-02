@@ -6,7 +6,7 @@ import type {
   AuthSessionUser,
   BattingStyle,
   BowlingStyle,
-  BuildingName,
+  PlayerBuildingOption,
   PlayerRecord,
   PlayerRole,
   PlayerStatus,
@@ -34,7 +34,7 @@ interface AuctionContextValue {
     role: PlayerRole;
     batting_style: BattingStyle;
     bowling_style: BowlingStyle;
-    building: BuildingName;
+    building: PlayerBuildingOption;
     room_number: string;
     phone_number: string;
     bio?: string;
@@ -47,7 +47,7 @@ interface AuctionContextValue {
       role?: PlayerRole;
       batting_style?: BattingStyle;
       bowling_style?: BowlingStyle;
-      building?: BuildingName;
+      building?: PlayerBuildingOption;
       room_number?: string;
       phone_number?: string;
       bio?: string;
@@ -219,7 +219,7 @@ export function AuctionProvider({
       role: PlayerRole;
       batting_style: BattingStyle;
       bowling_style: BowlingStyle;
-      building: BuildingName;
+      building: PlayerBuildingOption;
       room_number: string;
       phone_number: string;
       bio?: string;
@@ -247,7 +247,7 @@ export function AuctionProvider({
         role?: PlayerRole;
         batting_style?: BattingStyle;
         bowling_style?: BowlingStyle;
-        building?: BuildingName;
+        building?: PlayerBuildingOption;
         room_number?: string;
         phone_number?: string;
         bio?: string;

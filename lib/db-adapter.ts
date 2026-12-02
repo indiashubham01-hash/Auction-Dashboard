@@ -5,7 +5,7 @@ import type {
   BattingStyle,
   BidRecord,
   BowlingStyle,
-  BuildingName,
+  PlayerBuildingOption,
   PlayerRecord,
   PlayerRole,
   PlayerStatus,
@@ -15,9 +15,9 @@ import type {
 import {
   BASE_PRICE,
   BUILDING_CONFIGS,
-  BUILDING_NAMES,
   getMaxPossibleBid,
   normalizePhone,
+  PLAYER_BUILDING_OPTIONS,
 } from "./bidding-engine";
 import * as sqliteDb from "./server-db";
 import { emitAuctionUpdate } from "./sse-bus";
@@ -169,8 +169,8 @@ export async function registerPlayer(
   if (!input.photo_data_url?.startsWith("data:image/")) {
     throw new Error("Profile photo upload is mandatory.");
   }
-  if (!BUILDING_NAMES.includes(input.building)) {
-    throw new Error("Please select one of the 5 buildings.");
+  if (!PLAYER_BUILDING_OPTIONS.includes(input.building)) {
+    throw new Error("Please select a Hostel / Building option.");
   }
   if (!roomNumber) throw new Error("Room number is required.");
   if (phoneNorm.length < 10) throw new Error("Valid 10-digit mobile phone number is required.");
@@ -237,7 +237,7 @@ export async function adminUpdatePlayer(
     role?: PlayerRole;
     batting_style?: BattingStyle;
     bowling_style?: BowlingStyle;
-    building?: BuildingName;
+    building?: PlayerBuildingOption;
     room_number?: string;
     phone_number?: string;
     bio?: string;

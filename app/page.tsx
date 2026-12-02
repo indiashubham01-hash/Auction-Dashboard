@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BarChart3, Gavel, MonitorPlay, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { ArrowRight, BarChart3, MonitorPlay, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { ProsceniumStage } from "@/components/ProsceniumStage";
 import { SoldCelebrationModal } from "@/components/SoldCelebrationModal";
@@ -42,18 +42,15 @@ function LiveStageInner() {
             Projector
           </Link>
         </div>
-        <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-center text-xs">
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center text-xs">
           <Link href="/" className="rounded bg-[#f6ce6c] px-2 py-1.5 font-semibold text-[#0b0918] no-underline">
             Stage
           </Link>
           <Link href="/register" className="rounded border border-[#c99031]/50 bg-[#140e24] px-2 py-1.5 text-[#f6f1e2] no-underline">
             Register
           </Link>
-          <Link href="/bidder" className="rounded border border-[#c99031]/50 bg-[#140e24] px-2 py-1.5 text-[#f6f1e2] no-underline">
-            Bidder
-          </Link>
-          <Link href="/admin" className="rounded border border-[#c99031]/50 bg-[#140e24] px-2 py-1.5 text-[#f6f1e2] no-underline">
-            Admin
+          <Link href="/squads" className="rounded border border-[#c99031]/50 bg-[#140e24] px-2 py-1.5 text-[#f6f1e2] no-underline">
+            Squads
           </Link>
         </div>
       </div>
@@ -134,8 +131,8 @@ function LiveStageInner() {
           </div>
         </div>
 
-        {/* 4 Distinct Portal Launchers + Squads */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Public Audience Portals */}
+        <div className="grid gap-4 sm:grid-cols-3">
           <Link
             href="/register"
             className="group flex flex-col justify-between rounded-xl border border-[#c99031]/65 bg-gradient-to-b from-[#17112a] to-[#0d0a1a] p-5 no-underline transition hover:border-[#f6ce6c]"
@@ -169,12 +166,12 @@ function LiveStageInner() {
           </Link>
 
           <Link
-            href="/bidder"
+            href="/squads"
             className="group flex flex-col justify-between rounded-xl border border-[#c99031]/65 bg-gradient-to-b from-[#17112a] to-[#0d0a1a] p-5 no-underline transition hover:border-[#67e8f9]"
           >
             <div>
               <div className="mb-3 flex items-center justify-between">
-                <Gavel className="h-6 w-6 text-[#67e8f9]" />
+                <BarChart3 className="h-6 w-6 text-[#67e8f9]" />
                 <span className="rounded-full border border-[#c99031]/50 bg-[#211734] px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#f6ce6c]">
                   5 Buildings
                 </span>
@@ -183,40 +180,14 @@ function LiveStageInner() {
                 className="m-0 text-xl font-bold uppercase text-[#f7f4e7]"
                 style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
               >
-                Team / Building Bidder
+                Squads, Analytics &amp; Exports
               </h3>
               <p className="m-0 mt-1.5 text-sm text-[#cab6a6]">
-                Dedicated login per hostel building to place live +100 bids, track max bid, and view squad.
+                Inspect building rosters, remaining purses, role breakdowns, and download reports.
               </p>
             </div>
             <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#67e8f9] group-hover:translate-x-1 transition-transform">
-              Open Bidder Console <ArrowRight className="h-3.5 w-3.5" />
-            </span>
-          </Link>
-
-          <Link
-            href="/admin"
-            className="group flex flex-col justify-between rounded-xl border border-[#c99031]/65 bg-gradient-to-b from-[#17112a] to-[#0d0a1a] p-5 no-underline transition hover:border-[#fb7185]"
-          >
-            <div>
-              <div className="mb-3 flex items-center justify-between">
-                <ShieldCheck className="h-6 w-6 text-[#fb7185]" />
-                <span className="rounded-full border border-[#fb7185]/50 bg-[#4a0b17] px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#fecdd3]">
-                  Protected
-                </span>
-              </div>
-              <h3
-                className="m-0 text-xl font-bold uppercase text-[#f7f4e7]"
-                style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
-              >
-                Admin / Auctioneer Desk
-              </h3>
-              <p className="m-0 mt-1.5 text-sm text-[#cab6a6]">
-                Verify registered records, inspect private phone/room details, control lots, dual-bid, undo &amp; confirm SOLD.
-              </p>
-            </div>
-            <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#fb7185] group-hover:translate-x-1 transition-transform">
-              Open Admin Control <ArrowRight className="h-3.5 w-3.5" />
+              View Building Squads <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </Link>
 
@@ -235,10 +206,10 @@ function LiveStageInner() {
                 className="m-0 text-xl font-bold uppercase text-[#f7f4e7]"
                 style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
               >
-                Projector &amp; Squads View
+                Hall Projector Display
               </h3>
               <p className="m-0 mt-1.5 text-sm text-[#cab6a6]">
-                Clean fullscreen projector view for the tournament hall plus full CSV / Excel / PDF exports.
+                Clean fullscreen projector view for the tournament hall showing live bids and team purses.
               </p>
             </div>
             <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#f6ce6c] group-hover:translate-x-1 transition-transform">

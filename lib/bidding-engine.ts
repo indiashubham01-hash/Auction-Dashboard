@@ -3,6 +3,7 @@ import type {
   BattingStyle,
   BowlingStyle,
   BuildingName,
+  PlayerBuildingOption,
   PlayerRole,
   TeamRecord,
 } from "./auction-types";
@@ -64,6 +65,7 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
 ];
 
 export const BUILDING_NAMES: BuildingName[] = BUILDING_CONFIGS.map((b) => b.name);
+export const PLAYER_BUILDING_OPTIONS: PlayerBuildingOption[] = [...BUILDING_NAMES, "Others"];
 export const PLAYER_ROLES: PlayerRole[] = ["BATSMAN", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"];
 export const BATTING_STYLES: BattingStyle[] = ["Right-hand", "Left-hand"];
 export const BOWLING_STYLES: BowlingStyle[] = ["Fast", "Medium", "Spin", "None"];

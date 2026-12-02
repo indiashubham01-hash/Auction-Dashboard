@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckCircle2, Lock, Shield, Sparkles, UserPlus } from "lucide-react";
-import Link from "next/link";
 import React, { useState } from "react";
 import { PhotoCropUploader } from "@/components/PhotoCropUploader";
 import { StageHeader } from "@/components/StageHeader";
@@ -9,17 +8,17 @@ import { AuctionProvider, useAuction } from "@/lib/auction-store";
 import type {
   BattingStyle,
   BowlingStyle,
-  BuildingName,
+  PlayerBuildingOption,
   PlayerRecord,
   PlayerRole,
 } from "@/lib/auction-types";
 import {
   BATTING_STYLES,
   BOWLING_STYLES,
-  BUILDING_NAMES,
   formatLotNumber,
   formatRoleLabel,
   normalizePhone,
+  PLAYER_BUILDING_OPTIONS,
   PLAYER_ROLES,
 } from "@/lib/bidding-engine";
 
@@ -32,7 +31,7 @@ function RegisterFormInner() {
   const [role, setRole] = useState<PlayerRole>("ALL_ROUNDER");
   const [battingStyle, setBattingStyle] = useState<BattingStyle>("Right-hand");
   const [bowlingStyle, setBowlingStyle] = useState<BowlingStyle>("Medium");
-  const [building, setBuilding] = useState<BuildingName>("Parmeshwar Niwas");
+  const [building, setBuilding] = useState<PlayerBuildingOption>("Parmeshwar Niwas");
   const [roomNumber, setRoomNumber] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [bio, setBio] = useState("");
@@ -142,20 +141,6 @@ function RegisterFormInner() {
             <p className="mx-auto mt-2 max-w-md text-sm text-[#f3d1d9]">
               The Tournament Admin has closed new player entries and locked the pool for live auction rounds.
             </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <Link
-                href="/"
-                className="rounded-lg border border-[#f6ce6c] bg-[#f6ce6c] px-5 py-2.5 text-sm font-bold text-[#0b0918] no-underline"
-              >
-                Watch Live Auction Stage
-              </Link>
-              <Link
-                href="/squads"
-                className="rounded-lg border border-[#c99031] bg-[#160f28] px-5 py-2.5 text-sm font-semibold text-[#f6ce6c] no-underline"
-              >
-                View Teams &amp; Squads
-              </Link>
-            </div>
           </div>
         ) : submittedPlayer ? (
           <div className="rounded-2xl border-2 border-[#22d3ee]/70 bg-gradient-to-b from-[#0e2a3a] to-[#0a0f1f] p-6 sm:p-8">
@@ -195,12 +180,6 @@ function RegisterFormInner() {
                 <UserPlus className="h-4 w-4" />
                 Register Another Player
               </button>
-              <Link
-                href="/"
-                className="inline-flex items-center gap-2 rounded-lg border border-[#c99031] bg-[#130d24] px-4 py-2.5 text-sm font-semibold text-[#f6ce6c] no-underline"
-              >
-                Go to Live Auction Stage
-              </Link>
             </div>
           </div>
         ) : (
@@ -305,10 +284,10 @@ function RegisterFormInner() {
                   <select
                     id="building"
                     value={building}
-                    onChange={(e) => setBuilding(e.target.value as BuildingName)}
+                    onChange={(e) => setBuilding(e.target.value as PlayerBuildingOption)}
                     className="mt-1.5 w-full rounded-lg border border-[#c99031]/60 bg-[#090714] px-3 py-2.5 text-sm text-[#f6f1e2] focus:border-[#f6ce6c] focus:outline-none"
                   >
-                    {BUILDING_NAMES.map((b) => (
+                    {PLAYER_BUILDING_OPTIONS.map((b) => (
                       <option key={b} value={b}>
                         {b}
                       </option>
@@ -318,7 +297,8 @@ function RegisterFormInner() {
 
                 <div>
                   <label htmlFor="roomNumber" className="block text-xs font-semibold text-[#e2dad1]">
-                    Room Number <span className="text-[#fb7185]">*</span>
+                    {building === "Others" ? "Hostel / Location & Room No" : "Room Number"}{" "}
+                    <span className="text-[#fb7185]">*</span>
                   </label>
                   <input
                     id="roomNumber"
@@ -326,7 +306,7 @@ function RegisterFormInner() {
                     required
                     value={roomNumber}
                     onChange={(e) => setRoomNumber(e.target.value)}
-                    placeholder="e.g., 204"
+                    placeholder={building === "Others" ? "e.g., Outside PG / Flat 3B" : "e.g., 204"}
                     className="mt-1.5 w-full rounded-lg border border-[#c99031]/60 bg-[#090714] px-3 py-2.5 text-sm text-[#f6f1e2] placeholder-[#cab6a6]/50 focus:border-[#f6ce6c] focus:outline-none"
                   />
                 </div>
