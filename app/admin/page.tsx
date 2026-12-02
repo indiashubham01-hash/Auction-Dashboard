@@ -310,9 +310,32 @@ function AdminConsoleInner() {
 
   return (
     <div className="min-h-screen bg-[#0b0918] text-[#f6f1e2]">
-      <StageHeader activeRoute="admin" session={session} connected={connected} />
+      <StageHeader
+        activeRoute="admin"
+        session={session}
+        connected={connected}
+        backend={snapshot?.backend}
+        persistent={snapshot?.persistent}
+      />
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+        {snapshot && !snapshot.persistent && (
+          <div
+            role="alert"
+            className="mb-5 rounded-2xl border-2 border-[#f43f5e] bg-[#4c0d1b]/95 p-4 text-sm text-[#ffe4e6] shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
+          >
+            <p className="m-0 font-bold uppercase tracking-wide text-[#fda4af]">
+              Cloud Database Not Connected on Vercel (Writes Disabled to Prevent Data Loss)
+            </p>
+            <p className="m-0 mt-1 text-xs leading-relaxed text-[#fecdd3]">
+              Vercel serverless functions use temporary <code className="text-white">/tmp</code> storage that resets between requests (which makes records vanish after 1–4 seconds). To store players, photos, and live bids permanently:
+              <br />
+              <strong>Option 1 (Fastest — 2 clicks in Vercel):</strong> Open your Vercel Project -&gt; <strong>Storage</strong> -&gt; <strong>Create Database</strong> -&gt; connect <strong>Neon Postgres / Postgres</strong> (adds <code className="text-white">POSTGRES_URL</code> / <code className="text-white">DATABASE_URL</code> automatically; tables initialize on first load), then <strong>Redeploy</strong>.
+              <br />
+              <strong>Option 2 (Supabase):</strong> Run <code className="text-white">supabase/migrations/001_auction_schema.sql</code> in Supabase SQL Editor, add <code className="text-white">NEXT_PUBLIC_SUPABASE_URL</code>, <code className="text-white">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and <code className="text-white">SUPABASE_SERVICE_ROLE_KEY</code> in Vercel Environment Variables, then <strong>Redeploy</strong>.
+            </p>
+          </div>
+        )}
         {!authReady ? (
           <div className="rounded-xl border border-[#c99031]/50 bg-[#120d22] p-8 text-center text-sm text-[#cab6a6]">
             Checking Admin session...

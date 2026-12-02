@@ -124,10 +124,20 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
         activeRoute="bidder"
         session={session}
         connected={connected}
+        backend={snapshot?.backend}
+        persistent={snapshot?.persistent}
         isolatedTitle={lockedConfig ? lockedConfig.name : myTeam?.name || "Team Bidder Portal"}
       />
 
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6">
+        {snapshot && !snapshot.persistent && (
+          <div
+            role="alert"
+            className="mb-5 rounded-xl border border-[#f43f5e]/75 bg-[#4c0d1b] px-4 py-3 text-sm text-[#fecdd3]"
+          >
+            <strong>Cloud Database Not Connected:</strong> Persistent cloud database is required on Vercel before live bidding can save bids permanently.
+          </div>
+        )}
         {!authReady ? (
           <div className="rounded-xl border border-[#c99031]/50 bg-[#120d22] p-8 text-center text-sm text-[#cab6a6]">
             Verifying Building Bidder session...

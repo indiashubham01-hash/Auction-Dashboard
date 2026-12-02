@@ -120,8 +120,10 @@ export function AuctionProvider({
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to fetch auction state");
         setSnapshot(data);
+        setConnected(true);
         setError(null);
       } catch (err) {
+        setConnected(false);
         setError(err instanceof Error ? err.message : "Sync failed");
       } finally {
         setLoading(false);
@@ -173,12 +175,12 @@ export function AuctionProvider({
           .subscribe()
       : null;
 
-    // 4. Safety poll every 4s if SSE temporarily disconnects
+    // 4. Safety poll every 2.5s so multi-device cloud updates stay fresh without SSE sticky sessions
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "visible") {
         void refreshSnapshot();
       }
-    }, 4000);
+    }, 2500);
 
     return () => {
       es.close();

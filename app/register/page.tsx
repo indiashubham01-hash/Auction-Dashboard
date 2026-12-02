@@ -94,9 +94,23 @@ function RegisterFormInner() {
 
   return (
     <div className="min-h-screen bg-[#0b0918] text-[#f6f1e2]">
-      <StageHeader activeRoute="register" session={snapshot?.session} connected={connected} />
+      <StageHeader
+        activeRoute="register"
+        session={snapshot?.session}
+        connected={connected}
+        backend={snapshot?.backend}
+        persistent={snapshot?.persistent}
+      />
 
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+        {snapshot && !snapshot.persistent && (
+          <div
+            role="alert"
+            className="mb-5 rounded-xl border border-[#f43f5e]/75 bg-[#4c0d1b] px-4 py-3 text-sm text-[#fecdd3]"
+          >
+            <strong>Database Maintenance Notice:</strong> The tournament cloud database is not connected yet. Please wait for the Tournament Admin to finish connecting persistent storage before submitting your entry.
+          </div>
+        )}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#c99031]/35 pb-4">
           <div>
             <h1

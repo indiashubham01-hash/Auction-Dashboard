@@ -115,8 +115,17 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
             }}
           >
             <span>MLV PG Service &amp; Mess</span>
-            <span className="text-[#67e8f9]">
-              · {connected ? "DB Synced" : "Syncing..."}
+            <span className={snapshot?.persistent === false ? "text-[#fb7185]" : "text-[#67e8f9]"}>
+              ·{" "}
+              {snapshot?.persistent === false
+                ? "Temp /tmp (No Cloud DB)"
+                : connected
+                ? snapshot?.backend === "supabase"
+                  ? "Supabase Synced"
+                  : snapshot?.backend === "postgres"
+                  ? "Postgres Synced"
+                  : "DB Synced"
+                : "Syncing..."}
             </span>
           </p>
 

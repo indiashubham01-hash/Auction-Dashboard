@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE_NAME, verifyAuthCookie } from "@/lib/auth-config";
-import { placeBid } from "@/lib/db-adapter";
+import { EphemeralStorageError, placeBid } from "@/lib/db-adapter";
 
 export async function POST(request: Request) {
   const cookieStore = await cookies();
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Bid rejected." },
-      { status: 409 }
+      { status: err instanceof EphemeralStorageError ? 503 : 409 }
     );
   }
 }

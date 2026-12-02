@@ -4,6 +4,7 @@ import { AUTH_COOKIE_NAME, verifyAuthCookie } from "@/lib/auth-config";
 import {
   confirmSale,
   dismissSoldBanner,
+  EphemeralStorageError,
   markUnsold,
   pickRandomNextPlayer,
   resetAuction,
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Action failed." },
-      { status: 400 }
+      { status: err instanceof EphemeralStorageError ? 503 : 400 }
     );
   }
 }

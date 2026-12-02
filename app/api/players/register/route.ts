@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE_NAME, verifyAuthCookie } from "@/lib/auth-config";
-import { registerPlayer } from "@/lib/db-adapter";
+import { EphemeralStorageError, registerPlayer } from "@/lib/db-adapter";
 
 export async function POST(request: Request) {
   try {
@@ -35,7 +35,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ player: safePlayer }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Registration failed.";
-    const status = message.includes("Duplicate") || message.includes("already registered") ? 409 : 400;
+    const status =
+      err instanceof EphemeralStorageError
+        ? 503
+        : message.includes("Duplicate") || message.includes("already registered")
+        ? 409
+        : 400;
     return NextResponse.json({ error: message }, { status });
   }
 }

@@ -89,7 +89,9 @@ export interface AuctionSessionRecord {
 }
 
 export interface AuctionSnapshot {
-  backend: "sqlite" | "supabase";
+  backend: "sqlite" | "supabase" | "postgres";
+  persistent: boolean;
+  persistenceReason?: string;
   scope: "public" | "admin";
   session: AuctionSessionRecord;
   teams: TeamRecord[];

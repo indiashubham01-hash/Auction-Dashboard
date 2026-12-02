@@ -9,6 +9,8 @@ interface StageHeaderProps {
   activeRoute: "stage" | "register" | "bidder" | "admin" | "squads";
   session?: AuctionSessionRecord | null;
   connected?: boolean;
+  backend?: "sqlite" | "supabase" | "postgres";
+  persistent?: boolean;
   isolatedTitle?: string;
 }
 
@@ -28,6 +30,8 @@ export function StageHeader({
   activeRoute,
   session,
   connected = true,
+  backend,
+  persistent = true,
   isolatedTitle,
 }: StageHeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -37,6 +41,16 @@ export function StageHeader({
   // Registration & Bidder portals are strictly isolated: zero cross-links to other dashboards
   const isIsolatedPortal = activeRoute === "register" || activeRoute === "bidder";
   const navItems = activeRoute === "admin" ? ADMIN_NAV_ITEMS : PUBLIC_NAV_ITEMS;
+  const dbStatusLabel =
+    persistent === false
+      ? "Temp /tmp (No Cloud DB)"
+      : !connected
+      ? "Reconnecting"
+      : backend === "supabase"
+      ? "Supabase Synced"
+      : backend === "postgres"
+      ? "Postgres Synced"
+      : "DB Synced";
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#c99031]/70 bg-gradient-to-b from-[#0a0824] via-[#0d0a20] to-[#0a0819]/95 shadow-[0_6px_24px_rgba(4,2,10,0.75)] backdrop-blur-sm">
@@ -59,9 +73,23 @@ export function StageHeader({
               style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
             >
               <span>MLV PG Service &amp; Mess</span>
-              <span className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[11px] uppercase tracking-wider">
-                <Radio className={`h-3 w-3 ${connected ? "text-[#22d3ee]" : "text-[#f59e0b]"}`} />
-                {connected ? "DB Synced" : "Reconnecting"}
+              <span
+                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] uppercase tracking-wider ${
+                  persistent === false
+                    ? "border-[#f43f5e]/70 bg-[#4c0d1b] text-[#fecdd3]"
+                    : "border-white/15 bg-white/5"
+                }`}
+              >
+                <Radio
+                  className={`h-3 w-3 ${
+                    persistent === false
+                      ? "text-[#fb7185]"
+                      : connected
+                      ? "text-[#22d3ee]"
+                      : "text-[#f59e0b]"
+                  }`}
+                />
+                {dbStatusLabel}
               </span>
             </p>
           </div>

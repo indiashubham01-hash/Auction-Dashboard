@@ -51,7 +51,13 @@ function SquadsDashboardInner() {
 
   return (
     <div className="min-h-screen bg-[#0b0918] text-[#f6f1e2]">
-      <StageHeader activeRoute="squads" session={session} connected={connected} />
+      <StageHeader
+        activeRoute="squads"
+        session={session}
+        connected={connected}
+        backend={snapshot?.backend}
+        persistent={snapshot?.persistent}
+      />
 
       <main className="mx-auto max-w-[1440px] space-y-7 px-4 py-7 sm:px-6">
         {/* Top Bar + Complete Auction Export Buttons */}

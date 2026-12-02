@@ -32,10 +32,15 @@ No passcodes are displayed in the UI or stored in browser hints. Configure custo
 - `BIDDER_PASS_PARMESHWAR`, `BIDDER_PASS_SHIV`, `BIDDER_PASS_GANESH`, `BIDDER_PASS_NEW`, `BIDDER_PASS_MESS`
 - `AUTH_SESSION_SECRET`
 
-## Cloud Supabase Setup (Required for Vercel Production Persistence)
+## Cloud Database Setup (Required for Vercel Production Persistence)
 
-Vercel serverless functions are stateless, so configure Supabase for persistent multi-device storage on Vercel:
+Vercel serverless functions do not share `/tmp` across requests or cold starts. Connect **either** PostgreSQL or Supabase before accepting live registrations on Vercel:
 
+### Option 1: PostgreSQL / Neon (Recommended — Auto-Initializes Schema)
+1. In your Vercel Project, go to **Storage -> Create Database -> Neon Postgres / Postgres** (or add `POSTGRES_URL` / `DATABASE_URL` in **Settings -> Environment Variables**).
+2. Redeploy. All tables, constraints, and the 5 hostel buildings auto-initialize on the very first request.
+
+### Option 2: Supabase
 1. Run [`supabase/migrations/001_auction_schema.sql`](supabase/migrations/001_auction_schema.sql) in your Supabase SQL Editor.
-2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` (and in Vercel Project Settings -> Environment Variables).
+2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel **Settings -> Environment Variables**.
 3. Redeploy so API routes use Supabase PostgreSQL, `player-photos` Storage, and Realtime.

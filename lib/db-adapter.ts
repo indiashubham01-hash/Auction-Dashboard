@@ -19,14 +19,88 @@ import {
   normalizePhone,
   PLAYER_BUILDING_OPTIONS,
 } from "./bidding-engine";
+import * as pgDb from "./postgres-db";
 import * as sqliteDb from "./server-db";
 import { emitAuctionUpdate } from "./sse-bus";
 import { getSupabaseServerClient, isSupabaseConfigured } from "./supabase";
 
 const SESSION_ID = "mlv-main-session";
 
+export class EphemeralStorageError extends Error {
+  constructor(message?: string) {
+    super(
+      message ||
+        "Cloud database is not configured on Vercel. Connect PostgreSQL (POSTGRES_URL / DATABASE_URL) or Supabase in Vercel Settings and redeploy so records are saved permanently."
+    );
+    this.name = "EphemeralStorageError";
+  }
+}
+
+type BackendKind = "supabase" | "postgres" | "sqlite";
+
 function hasSupabaseBackend(): boolean {
   return isSupabaseConfigured() && Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+function getBackendKind(): BackendKind {
+  if (hasSupabaseBackend()) return "supabase";
+  if (pgDb.hasPostgresConnection()) return "postgres";
+  return "sqlite";
+}
+
+function isEphemeralVercelSqlite(): boolean {
+  return (
+    Boolean(process.env.VERCEL) &&
+    getBackendKind() === "sqlite" &&
+    process.env.MLV_ALLOW_EPHEMERAL_VERCEL !== "1"
+  );
+}
+
+function assertPersistentWriteAllowed(): void {
+  if (isEphemeralVercelSqlite()) {
+    throw new EphemeralStorageError();
+  }
+}
+
+async function resolveSupabasePhotoUrl(
+  sb: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
+  dataUrl: string
+): Promise<string> {
+  const trimmed = dataUrl.trim();
+  const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
+  if (!match) {
+    throw new Error("Invalid photo upload format.");
+  }
+  const bytes = Buffer.from(match[2], "base64");
+  if (bytes.length < 200) {
+    throw new Error("Uploaded photo appears empty. Please select a valid image.");
+  }
+  if (bytes.length > 5 * 1024 * 1024) {
+    throw new Error("Photo file must be under 5 MB.");
+  }
+
+  const ext = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
+  const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+  const filePath = `player-${crypto.randomUUID()}.${ext}`;
+
+  let uploadRes = await sb.storage
+    .from("player-photos")
+    .upload(filePath, bytes, { contentType: mime, upsert: false });
+
+  if (uploadRes.error && /bucket/i.test(uploadRes.error.message)) {
+    await sb.storage.createBucket("player-photos", { public: true }).catch(() => {});
+    uploadRes = await sb.storage
+      .from("player-photos")
+      .upload(filePath, bytes, { contentType: mime, upsert: false });
+  }
+
+  if (uploadRes.error) {
+    // Fallback to storing cropped inline image URL directly in Postgres if Storage bucket fails
+    return trimmed;
+  }
+
+  const { data: urlData } = sb.storage.from("player-photos").getPublicUrl(filePath);
+  return urlData.publicUrl || trimmed;
 }
 
 async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSnapshot> {
@@ -136,6 +210,7 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
 
   return {
     backend: "supabase",
+    persistent: true,
     scope,
     session,
     teams,
@@ -147,18 +222,36 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
 }
 
 export async function getSnapshot(scope: "public" | "admin"): Promise<AuctionSnapshot> {
-  if (hasSupabaseBackend()) {
+  const kind = getBackendKind();
+  if (kind === "supabase") {
     return getSupabaseSnapshot(scope);
   }
-  return sqliteDb.getAuctionSnapshot(scope);
+  if (kind === "postgres") {
+    return pgDb.getAuctionSnapshot(scope);
+  }
+  const snap = sqliteDb.getAuctionSnapshot(scope);
+  if (isEphemeralVercelSqlite()) {
+    return {
+      ...snap,
+      persistent: false,
+      persistenceReason:
+        "Vercel temporary /tmp storage resets between serverless containers. Add PostgreSQL (POSTGRES_URL / DATABASE_URL) or Supabase in Vercel Settings and redeploy.",
+    };
+  }
+  return snap;
 }
 
 export async function registerPlayer(
   input: sqliteDb.RegisterPlayerInput,
   options?: { autoApprove?: boolean; bypassClosedGate?: boolean }
 ): Promise<PlayerRecord> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     return sqliteDb.registerPlayer(input, options);
+  }
+  if (kind === "postgres") {
+    return pgDb.registerPlayer(input, options);
   }
 
   const sb = getSupabaseServerClient()!;
@@ -194,23 +287,13 @@ export async function registerPlayer(
     throw new Error(`Phone number is already registered (${dup.full_name}). Duplicate entries are blocked.`);
   }
 
-  const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(input.photo_data_url.trim());
-  if (!match) throw new Error("Invalid photo upload format.");
-  const ext = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
-  const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
-  const filePath = `player-${crypto.randomUUID()}.${ext}`;
-  const bytes = Buffer.from(match[2], "base64");
-  const { error: upErr } = await sb.storage
-    .from("player-photos")
-    .upload(filePath, bytes, { contentType: mime, upsert: false });
-  if (upErr) throw new Error(`Photo upload failed: ${upErr.message}`);
-  const { data: urlData } = sb.storage.from("player-photos").getPublicUrl(filePath);
+  const photoUrl = await resolveSupabasePhotoUrl(sb, input.photo_data_url);
 
   const { data: inserted, error: insErr } = await sb
     .from("players")
     .insert({
       full_name: fullName,
-      photo_url: urlData.publicUrl,
+      photo_url: photoUrl,
       building: input.building,
       room_number: roomNumber,
       phone_number: input.phone_number.trim(),
@@ -245,8 +328,13 @@ export async function adminUpdatePlayer(
     photo_data_url?: string;
   }
 ): Promise<PlayerRecord> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     return sqliteDb.adminUpdatePlayer(playerId, patch);
+  }
+  if (kind === "postgres") {
+    return pgDb.adminUpdatePlayer(playerId, patch);
   }
 
   const sb = getSupabaseServerClient()!;
@@ -255,13 +343,28 @@ export async function adminUpdatePlayer(
   if (patch.role) updateBody.role = patch.role;
   if (patch.batting_style) updateBody.batting_style = patch.batting_style;
   if (patch.bowling_style) updateBody.bowling_style = patch.bowling_style;
-  if (patch.building) updateBody.building = patch.building;
+  if (patch.building) {
+    if (!PLAYER_BUILDING_OPTIONS.includes(patch.building)) {
+      throw new Error("Please select a valid Hostel / Building option.");
+    }
+    updateBody.building = patch.building;
+  }
   if (patch.room_number) updateBody.room_number = patch.room_number.trim();
   if (patch.bio !== undefined) updateBody.bio = patch.bio.trim().slice(0, 140);
   if (patch.status) updateBody.status = patch.status;
+  if (patch.photo_data_url?.startsWith("data:image/")) {
+    updateBody.photo_url = await resolveSupabasePhotoUrl(sb, patch.photo_data_url);
+  }
   if (patch.phone_number) {
     const norm = normalizePhone(patch.phone_number);
     if (norm.length < 10) throw new Error("Valid 10-digit phone number required.");
+    const { data: dup } = await sb
+      .from("players")
+      .select("id")
+      .eq("phone_normalized", norm)
+      .neq("id", playerId)
+      .maybeSingle();
+    if (dup) throw new Error("Another player already uses this phone number.");
     updateBody.phone_number = patch.phone_number.trim();
     updateBody.phone_normalized = norm;
   }
@@ -277,7 +380,11 @@ export async function adminUpdatePlayer(
 }
 
 export async function toggleRegistrations(open: boolean): Promise<boolean> {
-  if (!hasSupabaseBackend()) return sqliteDb.toggleRegistrations(open);
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") return sqliteDb.toggleRegistrations(open);
+  if (kind === "postgres") return pgDb.toggleRegistrations(open);
+
   const sb = getSupabaseServerClient()!;
   const { error } = await sb
     .from("auction_sessions")
@@ -289,10 +396,17 @@ export async function toggleRegistrations(open: boolean): Promise<boolean> {
 }
 
 export async function setAuctionPlayState(state: "LIVE" | "PAUSED"): Promise<void> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     sqliteDb.setAuctionPlayState(state);
     return;
   }
+  if (kind === "postgres") {
+    await pgDb.setAuctionPlayState(state);
+    return;
+  }
+
   const sb = getSupabaseServerClient()!;
   const { error } = await sb
     .from("auction_sessions")
@@ -303,9 +417,11 @@ export async function setAuctionPlayState(state: "LIVE" | "PAUSED"): Promise<voi
 }
 
 export async function setActivePlayer(playerId: string, roundNumber?: number): Promise<PlayerRecord> {
-  if (!hasSupabaseBackend()) {
-    return sqliteDb.setActivePlayer(playerId, roundNumber);
-  }
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") return sqliteDb.setActivePlayer(playerId, roundNumber);
+  if (kind === "postgres") return pgDb.setActivePlayer(playerId, roundNumber);
+
   const sb = getSupabaseServerClient()!;
   const { data: session } = await sb.from("auction_sessions").select("*").eq("id", SESSION_ID).single();
   if (session?.active_player_id && session.active_player_id !== playerId) {
@@ -340,9 +456,11 @@ export async function pickRandomNextPlayer(options: {
   roleFilter?: PlayerRole | "ALL";
   fromUnsoldPool?: boolean;
 }): Promise<PlayerRecord> {
-  if (!hasSupabaseBackend()) {
-    return sqliteDb.pickRandomNextPlayer(options);
-  }
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") return sqliteDb.pickRandomNextPlayer(options);
+  if (kind === "postgres") return pgDb.pickRandomNextPlayer(options);
+
   const sb = getSupabaseServerClient()!;
   let q = sb
     .from("players")
@@ -361,10 +479,16 @@ export async function pickRandomNextPlayer(options: {
 }
 
 export async function placeBid(teamId: string): Promise<{ amount: number; teamId: string }> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     const res = sqliteDb.placeBid(teamId);
     return { amount: res.amount, teamId: res.teamId };
   }
+  if (kind === "postgres") {
+    return pgDb.placeBid(teamId);
+  }
+
   const sb = getSupabaseServerClient()!;
   const { data, error } = await sb.rpc("place_bid", { p_session: SESSION_ID, p_team: teamId });
   if (error) throw new Error(error.message);
@@ -373,10 +497,16 @@ export async function placeBid(teamId: string): Promise<{ amount: number; teamId
 }
 
 export async function undoLastBid(): Promise<{ restoredBid: number }> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     const r = sqliteDb.undoLastBid();
     return { restoredBid: r.restoredBid };
   }
+  if (kind === "postgres") {
+    return pgDb.undoLastBid();
+  }
+
   const sb = getSupabaseServerClient()!;
   const { data, error } = await sb.rpc("undo_last_bid", { p_session: SESSION_ID });
   if (error) throw new Error(error.message);
@@ -385,9 +515,11 @@ export async function undoLastBid(): Promise<{ restoredBid: number }> {
 }
 
 export async function confirmSale(): Promise<SoldCelebrationBanner> {
-  if (!hasSupabaseBackend()) {
-    return sqliteDb.confirmSale();
-  }
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") return sqliteDb.confirmSale();
+  if (kind === "postgres") return pgDb.confirmSale();
+
   const sb = getSupabaseServerClient()!;
   const { data, error } = await sb.rpc("confirm_sale", { p_session: SESSION_ID });
   if (error) throw new Error(error.message);
@@ -396,12 +528,23 @@ export async function confirmSale(): Promise<SoldCelebrationBanner> {
 }
 
 export async function markUnsold(): Promise<void> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     sqliteDb.markUnsold();
     return;
   }
+  if (kind === "postgres") {
+    await pgDb.markUnsold();
+    return;
+  }
+
   const sb = getSupabaseServerClient()!;
-  const { data: session } = await sb.from("auction_sessions").select("active_player_id").eq("id", SESSION_ID).single();
+  const { data: session } = await sb
+    .from("auction_sessions")
+    .select("active_player_id")
+    .eq("id", SESSION_ID)
+    .single();
   if (!session?.active_player_id) throw new Error("No player on stage.");
   await sb
     .from("players")
@@ -422,20 +565,34 @@ export async function markUnsold(): Promise<void> {
 }
 
 export async function dismissSoldBanner(): Promise<void> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     sqliteDb.dismissSoldBanner();
     return;
   }
+  if (kind === "postgres") {
+    await pgDb.dismissSoldBanner();
+    return;
+  }
+
   const sb = getSupabaseServerClient()!;
   await sb.from("auction_sessions").update({ last_sold_banner: null }).eq("id", SESSION_ID);
   emitAuctionUpdate("banner_dismissed");
 }
 
 export async function resetAuction(mode: "soft" | "full"): Promise<void> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     sqliteDb.resetAuction(mode);
     return;
   }
+  if (kind === "postgres") {
+    await pgDb.resetAuction(mode);
+    return;
+  }
+
   const sb = getSupabaseServerClient()!;
   await sb.from("bids").delete().neq("id", -1);
   await sb.from("teams").update({ remaining_purse: 10000 }).neq("id", "");
@@ -467,7 +624,9 @@ export async function deletePlayer(playerId: string): Promise<{
   refundedTeamId: string | null;
   refundedAmount: number;
 }> {
-  if (!hasSupabaseBackend()) {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "sqlite") {
     const res = sqliteDb.deletePlayer(playerId);
     return {
       deletedName: res.deletedName,
@@ -475,6 +634,10 @@ export async function deletePlayer(playerId: string): Promise<{
       refundedAmount: res.refundedAmount,
     };
   }
+  if (kind === "postgres") {
+    return pgDb.deletePlayer(playerId);
+  }
+
   const sb = getSupabaseServerClient()!;
   const { data, error } = await sb.rpc("delete_player", {
     p_session: SESSION_ID,

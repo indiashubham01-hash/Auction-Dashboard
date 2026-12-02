@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE_NAME, verifyAuthCookie } from "@/lib/auth-config";
-import { adminUpdatePlayer, deletePlayer } from "@/lib/db-adapter";
+import { adminUpdatePlayer, deletePlayer, EphemeralStorageError } from "@/lib/db-adapter";
 
 export async function PATCH(
   request: Request,
@@ -21,7 +21,7 @@ export async function PATCH(
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Update failed." },
-      { status: 400 }
+      { status: err instanceof EphemeralStorageError ? 503 : 400 }
     );
   }
 }
@@ -43,7 +43,7 @@ export async function DELETE(
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Delete failed." },
-      { status: 400 }
+      { status: err instanceof EphemeralStorageError ? 503 : 400 }
     );
   }
 }

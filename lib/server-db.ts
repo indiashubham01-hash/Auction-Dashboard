@@ -330,6 +330,7 @@ export function getAuctionSnapshot(scope: "public" | "admin"): AuctionSnapshot {
 
   return {
     backend: "sqlite",
+    persistent: true,
     scope,
     session,
     teams,
