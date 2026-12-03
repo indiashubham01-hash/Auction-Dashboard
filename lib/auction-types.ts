@@ -92,6 +92,7 @@ export interface AuctionSnapshot {
   backend: "sqlite" | "supabase" | "postgres";
   persistent: boolean;
   persistenceReason?: string;
+  sig?: string;
   scope: "public" | "admin";
   session: AuctionSessionRecord;
   teams: TeamRecord[];
@@ -99,6 +100,14 @@ export interface AuctionSnapshot {
   activePlayer: PlayerRecord | null;
   activeBids: BidRecord[];
   serverTime: string;
+}
+
+export interface PortableAuctionBackup {
+  version: 1;
+  exportedAt: string;
+  session: AuctionSessionRecord;
+  teams: TeamRecord[];
+  players: PlayerRecord[];
 }
 
 export interface AuthSessionUser {

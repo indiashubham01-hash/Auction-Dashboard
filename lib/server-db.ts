@@ -15,6 +15,7 @@ import type {
   PlayerRecord,
   PlayerRole,
   PlayerStatus,
+  PortableAuctionBackup,
   SoldCelebrationBanner,
   TeamRecord,
 } from "./auction-types";
@@ -909,4 +910,140 @@ export function deletePlayer(playerId: string): {
 
   emitAuctionUpdate("player_deleted");
   return result;
+}
+
+export function readUploadAsDataUrl(photoUrl: string): string {
+  if (!photoUrl.startsWith("/api/uploads/")) return photoUrl;
+  const fileName = photoUrl.slice("/api/uploads/".length);
+  const fullPath = getUploadFilePath(fileName);
+  if (!fullPath) return photoUrl;
+  const ext = path.extname(fullPath).toLowerCase();
+  const mime =
+    ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+  const b64 = fs.readFileSync(fullPath).toString("base64");
+  return `data:${mime};base64,${b64}`;
+}
+
+export function importBackupRecords(backup: PortableAuctionBackup): {
+  imported: number;
+  skippedDuplicates: number;
+} {
+  if (!backup || !Array.isArray(backup.players)) {
+    throw new Error("Invalid backup payload: players list is required.");
+  }
+
+  let imported = 0;
+  let skippedDuplicates = 0;
+
+  runWriteTransaction((db) => {
+    const validTeamIds = new Set(
+      (db.prepare("SELECT id FROM teams").all() as Array<{ id: string }>).map((t) => t.id)
+    );
+
+    for (const p of backup.players) {
+      const fullName = String(p.full_name || "").trim();
+      const norm = normalizePhone(String(p.phone_number || ""));
+      if (fullName.length < 2 || norm.length < 10) {
+        skippedDuplicates++;
+        continue;
+      }
+
+      const id = String(p.id || crypto.randomUUID());
+      const dup = db
+        .prepare("SELECT id FROM players WHERE id = ? OR phone_normalized = ? LIMIT 1")
+        .get(id, norm);
+      if (dup) {
+        skippedDuplicates++;
+        continue;
+      }
+
+      const lotTaken = p.lot_number
+        ? db.prepare("SELECT 1 FROM players WHERE lot_number = ?").get(Number(p.lot_number))
+        : null;
+      const finalLot =
+        p.lot_number && !lotTaken
+          ? Number(p.lot_number)
+          : (
+              db
+                .prepare("SELECT COALESCE(MAX(lot_number), 0) + 1 AS n FROM players")
+                .get() as { n: number }
+            ).n;
+
+      const rawPhoto = String(p.photo_url || "").trim();
+      const photoUrl = rawPhoto.startsWith("data:image/")
+        ? persistPhotoDataUrl(rawPhoto)
+        : rawPhoto;
+
+      const building: PlayerBuildingOption = PLAYER_BUILDING_OPTIONS.includes(p.building)
+        ? p.building
+        : "Others";
+      const teamId =
+        p.winning_team_id && validTeamIds.has(String(p.winning_team_id))
+          ? String(p.winning_team_id)
+          : null;
+      const now = new Date().toISOString();
+
+      db.prepare(`
+        INSERT INTO players (
+          id, lot_number, full_name, photo_url, building, room_number,
+          phone_number, phone_normalized, role, batting_style, bowling_style,
+          bio, base_price, final_price, status, winning_team_id, round_number,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        finalLot,
+        fullName,
+        photoUrl,
+        building,
+        String(p.room_number || "-"),
+        String(p.phone_number || norm),
+        norm,
+        p.role || "ALL_ROUNDER",
+        p.batting_style || "Right-hand",
+        p.bowling_style || "Medium",
+        String(p.bio || "").slice(0, 140),
+        100,
+        p.final_price ?? null,
+        p.status || "PENDING",
+        teamId,
+        Number(p.round_number || 1),
+        p.created_at || now,
+        p.updated_at || now
+      );
+      imported++;
+    }
+
+    db.exec(`
+      UPDATE teams
+      SET remaining_purse = MAX(
+        0,
+        total_purse - COALESCE((
+          SELECT SUM(final_price)
+          FROM players
+          WHERE players.winning_team_id = teams.id AND players.status = 'SOLD'
+        ), 0)
+      )
+    `);
+
+    const now = new Date().toISOString();
+    if (backup.session) {
+      db.prepare(
+        `UPDATE auction_sessions
+         SET registrations_open = ?, current_round = MAX(current_round, ?), updated_at = ?
+         WHERE id = 'mlv-main-session'`
+      ).run(
+        backup.session.registrations_open ? 1 : 0,
+        Number(backup.session.current_round || 1),
+        now
+      );
+    } else {
+      db.prepare("UPDATE auction_sessions SET updated_at = ? WHERE id = 'mlv-main-session'").run(
+        now
+      );
+    }
+  });
+
+  emitAuctionUpdate("backup_restored");
+  return { imported, skippedDuplicates };
 }

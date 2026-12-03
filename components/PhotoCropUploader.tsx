@@ -27,7 +27,7 @@ export function PhotoCropUploader({
 
   const renderCropped = useCallback(
     (img: HTMLImageElement, curZoom: number, curOffset: { x: number; y: number }) => {
-      const size = 384;
+      const size = 320;
       const canvas = canvasRef.current || document.createElement("canvas");
       canvas.width = size;
       canvas.height = size;
@@ -49,7 +49,7 @@ export function PhotoCropUploader({
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, x, y, drawW, drawH);
 
-      const out = canvas.toDataURL("image/jpeg", 0.9);
+      const out = canvas.toDataURL("image/jpeg", 0.84);
       onChange(out);
     },
     [onChange]

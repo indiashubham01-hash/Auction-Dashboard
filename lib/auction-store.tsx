@@ -20,7 +20,7 @@ interface AuctionContextValue {
   error: string | null;
   user: AuthSessionUser | null;
   authReady: boolean;
-  refreshSnapshot: (overrideScope?: "public" | "admin") => Promise<void>;
+  refreshSnapshot: (overrideScope?: "public" | "admin", useSig?: boolean) => Promise<void>;
   refreshAuth: () => Promise<AuthSessionUser | null>;
   login: (params: {
     role: "admin" | "bidder";
@@ -91,6 +91,9 @@ export function AuctionProvider({
 
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const sigRef = useRef<string>("");
+  const [backendKind, setBackendKind] = useState<string | null>(null);
+  const [sessionState, setSessionState] = useState<string | null>(null);
 
   const refreshAuth = useCallback(async (): Promise<AuthSessionUser | null> => {
     try {
@@ -111,18 +114,35 @@ export function AuctionProvider({
   }, []);
 
   const refreshSnapshot = useCallback(
-    async (overrideScope?: "public" | "admin") => {
+    async (overrideScope?: "public" | "admin", useSig = false) => {
       const effective = overrideScope ?? scopeRef.current;
+      if (overrideScope && overrideScope !== scopeRef.current) {
+        sigRef.current = "";
+      }
       try {
-        const res = await fetch(`/api/auction/state?scope=${effective}`, {
+        const sigQuery =
+          useSig && sigRef.current ? `&sig=${encodeURIComponent(sigRef.current)}` : "";
+        const res = await fetch(`/api/auction/state?scope=${effective}${sigQuery}`, {
           cache: "no-store",
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to fetch auction state");
+        if (data?.unchanged) {
+          if (typeof data.sig === "string") sigRef.current = data.sig;
+          setConnected(true);
+          setError(null);
+          return;
+        }
+        if (typeof data?.sig === "string") {
+          sigRef.current = data.sig;
+        }
         setSnapshot(data);
+        setBackendKind(typeof data?.backend === "string" ? data.backend : null);
+        setSessionState(data?.session?.state ? String(data.session.state) : null);
         setConnected(true);
         setError(null);
       } catch (err) {
+        sigRef.current = "";
         setConnected(false);
         setError(err instanceof Error ? err.message : "Sync failed");
       } finally {
@@ -133,64 +153,88 @@ export function AuctionProvider({
   );
 
   useEffect(() => {
+    sigRef.current = "";
     void refreshAuth();
-    void refreshSnapshot(scope);
+    void refreshSnapshot(scope, false);
 
-    // 1. Server-Sent Events subscription (instant updates across devices & browsers)
-    const es = new EventSource("/api/auction/stream");
-    es.addEventListener("connected", () => setConnected(true));
-    es.addEventListener("auction_update", () => {
-      void refreshSnapshot();
-    });
-    es.onerror = () => {
-      setConnected(false);
-    };
-
-    // 2. BroadcastChannel subscription (zero-latency same-browser multi-tab fallback)
+    // 1. BroadcastChannel subscription (zero-latency same-browser multi-tab fallback)
     let bc: BroadcastChannel | null = null;
     try {
       bc = new BroadcastChannel("mlv-auction-sync");
       bc.onmessage = () => {
-        void refreshSnapshot();
+        void refreshSnapshot(undefined, true);
       };
     } catch {}
 
-    // 3. Optional Supabase Realtime Postgres Changes subscription
+    // 2. Optional Supabase Realtime Postgres Changes subscription
     const sb = getSupabaseBrowserClient();
     const channel = sb
       ? sb
           .channel("mlv-live-auction")
           .on("postgres_changes", { event: "*", schema: "public", table: "auction_sessions" }, () => {
-            void refreshSnapshot();
+            void refreshSnapshot(undefined, true);
           })
           .on("postgres_changes", { event: "*", schema: "public", table: "bids" }, () => {
-            void refreshSnapshot();
+            void refreshSnapshot(undefined, true);
           })
           .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
-            void refreshSnapshot();
+            void refreshSnapshot(undefined, true);
           })
           .on("postgres_changes", { event: "*", schema: "public", table: "teams" }, () => {
-            void refreshSnapshot();
+            void refreshSnapshot(undefined, true);
           })
           .subscribe()
       : null;
 
-    // 4. Safety poll every 2.5s so multi-device cloud updates stay fresh without SSE sticky sessions
-    const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        void refreshSnapshot();
-      }
-    }, 2500);
-
     return () => {
-      es.close();
       bc?.close();
       if (channel && sb) {
         void sb.removeChannel(channel);
       }
-      clearInterval(interval);
     };
   }, [refreshAuth, refreshSnapshot, scope]);
+
+  // 3. Server-Sent Events ONLY for single-node SQLite mode (avoids 300s serverless timeouts on Vercel)
+  useEffect(() => {
+    if (backendKind !== "sqlite") return;
+    const es = new EventSource("/api/auction/stream");
+    es.addEventListener("connected", () => setConnected(true));
+    es.addEventListener("auction_update", () => {
+      void refreshSnapshot(undefined, true);
+    });
+    es.onerror = () => {
+      setConnected(false);
+    };
+    return () => {
+      es.close();
+    };
+  }, [backendKind, refreshSnapshot]);
+
+  // 4. Adaptive lightweight ?sig= poll (4s during LIVE bidding, 10s when IDLE/PAUSED/COMPLETED)
+  useEffect(() => {
+    const delayMs = sessionState === "LIVE" ? 4000 : 10000;
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        void refreshSnapshot(undefined, true);
+      }
+    }, delayMs);
+
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        void refreshSnapshot(undefined, true);
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    };
+  }, [refreshSnapshot, sessionState]);
 
   const login = useCallback(
     async (params: { role: "admin" | "bidder"; username: string; password: string }) => {

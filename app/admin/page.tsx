@@ -1,12 +1,15 @@
 "use client";
 
 import {
+  AlertTriangle,
   Ban,
   Check,
   CheckCircle2,
+  Database,
   Download,
   Edit3,
   Gavel,
+  HardDriveUpload,
   Lock,
   LogOut,
   Pause,
@@ -17,6 +20,7 @@ import {
   Shuffle,
   Trash2,
   Unlock,
+  UploadCloud,
   UserCheck,
   UserPlus,
   Users,
@@ -61,6 +65,7 @@ function AdminConsoleInner() {
   const {
     snapshot,
     connected,
+    error,
     user,
     authReady,
     login,
@@ -81,6 +86,7 @@ function AdminConsoleInner() {
   const [activeTab, setActiveTab] = useState<AdminTab>("live");
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [actionAlert, setActionAlert] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [legacySourceUrl, setLegacySourceUrl] = useState("");
 
   // Queue filters
   const [roleFilter, setRoleFilter] = useState<PlayerRole | "ALL">("ALL");
@@ -242,6 +248,66 @@ function AdminConsoleInner() {
     }
   };
 
+  const runMigrationAction = async (
+    pendingLabel: string,
+    payload: Record<string, unknown>,
+    formatSuccess: (res: Record<string, unknown>) => string
+  ) => {
+    setBusyMsg(pendingLabel);
+    setActionAlert(null);
+    try {
+      const res = await fetch("/api/admin/migrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Migration action failed");
+      setActionAlert({ type: "ok", text: formatSuccess(data) });
+      await refreshSnapshot("admin", false);
+    } catch (err) {
+      setActionAlert({
+        type: "err",
+        text: err instanceof Error ? err.message : "Migration action failed.",
+      });
+    } finally {
+      setBusyMsg(null);
+    }
+  };
+
+  const handleRestoreBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusyMsg("Importing JSON backup into active database...");
+    setActionAlert(null);
+    try {
+      const text = await file.text();
+      const backup = JSON.parse(text);
+      const res = await fetch("/api/admin/migrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore_backup", backup }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Backup restore failed");
+      setActionAlert({
+        type: "ok",
+        text: `Restored ${Number(data.imported || 0)} players (${Number(
+          data.skippedDuplicates || 0
+        )} already present and preserved).`,
+      });
+      await refreshSnapshot("admin", false);
+    } catch (err) {
+      setActionAlert({
+        type: "err",
+        text: err instanceof Error ? err.message : "Invalid or unreadable backup JSON.",
+      });
+    } finally {
+      setBusyMsg(null);
+    }
+  };
+
   const handleCreateDirectPlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlayer.photo_data_url) {
@@ -334,6 +400,24 @@ function AdminConsoleInner() {
               <strong>Option 1 (Fastest — 2 clicks in Vercel):</strong> Open your Vercel Project -&gt; <strong>Storage</strong> -&gt; <strong>Create Database</strong> -&gt; connect <strong>Neon Postgres / Postgres</strong> (adds <code className="text-white">POSTGRES_URL</code> / <code className="text-white">DATABASE_URL</code> automatically; tables initialize on first load), then <strong>Redeploy</strong>.
               <br />
               <strong>Option 2 (Supabase):</strong> Run <code className="text-white">supabase/migrations/001_auction_schema.sql</code> in Supabase SQL Editor, add <code className="text-white">NEXT_PUBLIC_SUPABASE_URL</code>, <code className="text-white">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and <code className="text-white">SUPABASE_SERVICE_ROLE_KEY</code> in Vercel Environment Variables, then <strong>Redeploy</strong>.
+            </p>
+          </div>
+        )}
+        {error && (
+          <div
+            role="alert"
+            className="mb-5 rounded-2xl border-2 border-[#f59e0b] bg-[#3b1c07]/95 p-4 text-sm text-[#fef3c7] shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
+          >
+            <p className="m-0 flex items-center gap-2 font-bold uppercase tracking-wide text-[#fcd34d]">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              Database Sync / Quota Notice: {error}
+            </p>
+            <p className="m-0 mt-1.5 text-xs leading-relaxed text-[#fde68a]">
+              If your free Neon database reached its transfer quota, all already-saved player records remain safely inside that database. You have two zero-loss recovery options for 200+ players:
+              <br />
+              <strong>Option A (Keep Existing Neon DB):</strong> Upgrade or unblock the Neon store in Vercel Storage -&gt; Redeploy -&gt; open <strong>5 Connected Buildings &amp; Exports</strong> tab -&gt; click <strong>Offload Inline Photos to Vercel Blob</strong> so 200+ players sync with tiny DB egress.
+              <br />
+              <strong>Option B (Switch Without Data Loss):</strong> Attach <strong>Prisma Postgres Free (2 GB)</strong> or <strong>Supabase</strong> in Vercel Storage without deleting Neon (save the old URL as <code className="text-white">LEGACY_DATABASE_URL</code>), redeploy to accept 200+ registrations immediately, then click <strong>Import Players From Previous Database</strong> or <strong>Restore JSON Backup</strong> in Tab 3.
             </p>
           </div>
         )}
@@ -836,6 +920,8 @@ function AdminConsoleInner() {
                             <img
                               src={p.photo_url}
                               alt={p.full_name}
+                              loading="lazy"
+                              decoding="async"
                               className="h-11 w-11 shrink-0 rounded-full border border-[#f6ce6c] object-cover"
                             />
                             <div className="min-w-0 flex-1">
@@ -943,6 +1029,8 @@ function AdminConsoleInner() {
                                   <img
                                     src={p.photo_url}
                                     alt={p.full_name}
+                                    loading="lazy"
+                                    decoding="async"
                                     className="h-12 w-12 shrink-0 rounded-full border border-[#f6ce6c] object-cover"
                                   />
                                   <div>
@@ -1206,6 +1294,8 @@ function AdminConsoleInner() {
                             <img
                               src={p.photo_url}
                               alt={p.full_name}
+                              loading="lazy"
+                              decoding="async"
                               className="h-12 w-12 shrink-0 rounded-full border border-[#f6ce6c] object-cover"
                             />
                             <div className="min-w-0 flex-1">
@@ -1237,6 +1327,111 @@ function AdminConsoleInner() {
                     )}
                   </div>
                 )}
+
+                {/* Database Scale (200+ Players), Vercel Blob Photos & Legacy Data Recovery */}
+                <div className="rounded-2xl border-2 border-[#67e8f9]/45 bg-[#0f0b20] p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
+                    <div>
+                      <h3
+                        className="m-0 flex items-center gap-2 text-2xl font-bold uppercase text-[#67e8f9]"
+                        style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
+                      >
+                        <Database className="h-5 w-5" />
+                        Database Scale (200+ Players), Blob Photo Offload &amp; Backup Recovery
+                      </h3>
+                      <p className="m-0 mt-1 text-xs text-[#cab6a6]">
+                        Active backend:{" "}
+                        <strong className="uppercase text-[#f6ce6c]">
+                          {snapshot?.backend || "checking"}
+                        </strong>{" "}
+                        · {players.length} players stored · Photos serve from Vercel Blob or cached{" "}
+                        <code className="text-[#a5f3fc]">/api/players/[id]/photo</code> so live state
+                        polls stay tiny even beyond 200+ members.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href="/api/admin/migrate"
+                        download
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#f6ce6c] bg-[#2a1f07] px-3.5 py-2 text-xs font-bold text-[#f6ce6c] hover:brightness-110"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Download JSON Backup
+                      </a>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#34d399] bg-[#0b3326] px-3.5 py-2 text-xs font-bold text-[#a7f3d0] hover:brightness-110">
+                        <HardDriveUpload className="h-3.5 w-3.5" />
+                        Restore JSON Backup
+                        <input
+                          type="file"
+                          accept=".json,application/json"
+                          onChange={handleRestoreBackupFile}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={Boolean(busyMsg)}
+                        onClick={() =>
+                          void runMigrationAction(
+                            "Offloading inline DB photos to Vercel Blob...",
+                            { action: "offload_photos" },
+                            (res) =>
+                              `Offloaded ${Number(res.migrated || 0)} inline photos to Vercel Blob (${Number(
+                                res.skipped || 0
+                              )} already external or skipped).`
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#67e8f9] bg-[#0b2f3d] px-3.5 py-2 text-xs font-bold text-[#a5f3fc] hover:brightness-110 disabled:opacity-60"
+                      >
+                        <UploadCloud className="h-3.5 w-3.5" /> Offload Inline Photos to Vercel Blob
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/10 bg-[#150f29] p-4 sm:flex-row sm:items-end">
+                    <div className="min-w-0 flex-1">
+                      <label
+                        htmlFor="legacyDbUrl"
+                        className="block text-xs font-bold uppercase tracking-wider text-[#f6ce6c]"
+                      >
+                        Recover Players From Previous Postgres / Neon Database (Optional URL)
+                      </label>
+                      <p className="m-0 mt-0.5 text-[11px] text-[#cab6a6]">
+                        Merges missing players, buildings, session state, and photos from an older DB into the active one without overwriting existing records. Leave blank to auto-use Vercel&apos;s <code className="text-white">LEGACY_DATABASE_URL</code> / <code className="text-white">NEON_DATABASE_URL</code>.
+                      </p>
+                      <input
+                        id="legacyDbUrl"
+                        type="password"
+                        autoComplete="off"
+                        value={legacySourceUrl}
+                        onChange={(e) => setLegacySourceUrl(e.target.value)}
+                        placeholder="postgres://... (optional — leave blank to use Vercel env)"
+                        className="mt-2 w-full rounded-lg border border-[#c99031]/65 bg-[#090714] px-3 py-2 text-xs text-[#f6f1e2] focus:border-[#67e8f9] focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(busyMsg)}
+                      onClick={() =>
+                        void runMigrationAction(
+                          "Importing players from previous database...",
+                          {
+                            action: "recover_legacy",
+                            ...(legacySourceUrl.trim()
+                              ? { sourceUrl: legacySourceUrl.trim() }
+                              : {}),
+                          },
+                          (res) =>
+                            `Imported ${Number(res.imported || 0)} players from previous DB (${Number(
+                              res.skippedDuplicates || 0
+                            )} duplicates preserved).`
+                        )
+                      }
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#f6ce6c] bg-[#f6ce6c] px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-[#0b0918] disabled:opacity-60"
+                    >
+                      <Database className="h-3.5 w-3.5" /> Import Players From Previous DB
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>

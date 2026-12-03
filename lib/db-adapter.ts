@@ -9,6 +9,7 @@ import type {
   PlayerRecord,
   PlayerRole,
   PlayerStatus,
+  PortableAuctionBackup,
   SoldCelebrationBanner,
   TeamRecord,
 } from "./auction-types";
@@ -19,6 +20,11 @@ import {
   normalizePhone,
   PLAYER_BUILDING_OPTIONS,
 } from "./bidding-engine";
+import {
+  deletePlayerPhotoBlob,
+  parsePhotoDataUrl,
+  uploadPlayerPhotoBlob,
+} from "./blob-storage";
 import * as pgDb from "./postgres-db";
 import * as sqliteDb from "./server-db";
 import { emitAuctionUpdate } from "./sse-bus";
@@ -43,6 +49,7 @@ function hasSupabaseBackend(): boolean {
 }
 
 function getBackendKind(): BackendKind {
+  if (process.env.PRIMARY_DATABASE_URL?.trim()) return "postgres";
   if (hasSupabaseBackend()) return "supabase";
   if (pgDb.hasPostgresConnection()) return "postgres";
   return "sqlite";
@@ -62,55 +69,69 @@ function assertPersistentWriteAllowed(): void {
   }
 }
 
+function safePublicPhotoRef(id: string, rawPhoto: string, updatedAt: string): string {
+  if (!rawPhoto.startsWith("data:")) return rawPhoto;
+  const v = new Date(updatedAt).getTime() || 1;
+  return `/api/players/${id}/photo?v=${v}`;
+}
+
 async function resolveSupabasePhotoUrl(
   sb: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
-  dataUrl: string
+  dataUrl: string,
+  playerIdHint?: string
 ): Promise<string> {
-  const trimmed = dataUrl.trim();
-  const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
-  if (!match) {
-    throw new Error("Invalid photo upload format.");
-  }
-  const bytes = Buffer.from(match[2], "base64");
-  if (bytes.length < 200) {
-    throw new Error("Uploaded photo appears empty. Please select a valid image.");
-  }
-  if (bytes.length > 5 * 1024 * 1024) {
-    throw new Error("Photo file must be under 5 MB.");
-  }
+  const parsed = parsePhotoDataUrl(dataUrl);
 
-  const ext = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
-  const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
-  const filePath = `player-${crypto.randomUUID()}.${ext}`;
+  const blobUrl = await uploadPlayerPhotoBlob(parsed.dataUrl, playerIdHint);
+  if (blobUrl) return blobUrl;
+
+  const filePath = `player-${playerIdHint || crypto.randomUUID()}.${parsed.ext}`;
 
   let uploadRes = await sb.storage
     .from("player-photos")
-    .upload(filePath, bytes, { contentType: mime, upsert: false });
+    .upload(filePath, parsed.bytes, { contentType: parsed.mime, upsert: false });
 
   if (uploadRes.error && /bucket/i.test(uploadRes.error.message)) {
     await sb.storage.createBucket("player-photos", { public: true }).catch(() => {});
     uploadRes = await sb.storage
       .from("player-photos")
-      .upload(filePath, bytes, { contentType: mime, upsert: false });
+      .upload(filePath, parsed.bytes, { contentType: parsed.mime, upsert: false });
   }
 
   if (uploadRes.error) {
-    // Fallback to storing cropped inline image URL directly in Postgres if Storage bucket fails
-    return trimmed;
+    return parsed.dataUrl;
   }
 
   const { data: urlData } = sb.storage.from("player-photos").getPublicUrl(filePath);
-  return urlData.publicUrl || trimmed;
+  return urlData.publicUrl || parsed.dataUrl;
 }
 
-async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSnapshot> {
+async function getSupabaseSnapshot(
+  scope: "public" | "admin",
+  clientSig?: string
+): Promise<pgDb.SnapshotOrUnchanged> {
   const sb = getSupabaseServerClient()!;
   const table = scope === "admin" ? "players" : "public_players";
+
+  if (clientSig) {
+    const [sMeta, pCount] = await Promise.all([
+      sb.from("auction_sessions").select("updated_at").eq("id", SESSION_ID).single(),
+      sb.from("players").select("updated_at", { count: "exact", head: false }).order("updated_at", { ascending: false }).limit(1),
+    ]);
+    if (!sMeta.error && sMeta.data) {
+      const sMs = new Date(sMeta.data.updated_at).getTime() || 0;
+      const pMs = pCount.data?.[0]?.updated_at ? new Date(pCount.data[0].updated_at).getTime() : 0;
+      const sig = `${sMs}|${pCount.count ?? 0}:${pMs}`;
+      if (sig === clientSig) {
+        return { unchanged: true, sig, serverTime: new Date().toISOString() };
+      }
+    }
+  }
 
   const [sessionRes, teamsRes, playersRes] = await Promise.all([
     sb.from("auction_sessions").select("*").eq("id", SESSION_ID).single(),
     sb.from("teams").select("*"),
-    sb.from(table).select("*").order("lot_number", { ascending: true }),
+    sb.from(table).select("*").order("lot_number", { ascending: true }).range(0, 4999),
   ]);
 
   if (sessionRes.error) throw new Error(sessionRes.error.message);
@@ -118,6 +139,11 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
   if (playersRes.error) throw new Error(playersRes.error.message);
 
   const sRow = sessionRes.data;
+  let banner = (sRow.last_sold_banner as SoldCelebrationBanner | null) || null;
+  if (banner?.player_photo_url?.startsWith("data:") && banner.player_id) {
+    banner = { ...banner, player_photo_url: `/api/players/${banner.player_id}/photo` };
+  }
+
   const session: AuctionSessionRecord = {
     id: sRow.id,
     title: sRow.title,
@@ -128,7 +154,7 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
     current_round: Number(sRow.current_round || 1),
     state: sRow.state,
     registrations_open: Boolean(sRow.registrations_open),
-    last_sold_banner: sRow.last_sold_banner || null,
+    last_sold_banner: banner,
     updated_at: sRow.updated_at,
   };
 
@@ -136,7 +162,7 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
     id: r.id,
     lot_number: Number(r.lot_number),
     full_name: r.full_name,
-    photo_url: r.photo_url,
+    photo_url: safePublicPhotoRef(String(r.id), String(r.photo_url || ""), String(r.updated_at || "")),
     building: r.building,
     ...(scope === "admin" ? { room_number: r.room_number, phone_number: r.phone_number } : {}),
     role: r.role,
@@ -153,7 +179,10 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
   }));
 
   const soldCounts = new Map<string, number>();
+  let maxPlayerMs = 0;
   for (const p of players) {
+    const pMs = new Date(p.updated_at).getTime() || 0;
+    if (pMs > maxPlayerMs) maxPlayerMs = pMs;
     if (p.status === "SOLD" && p.winning_team_id) {
       soldCounts.set(p.winning_team_id, (soldCounts.get(p.winning_team_id) ?? 0) + 1);
     }
@@ -208,9 +237,11 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
     }));
   }
 
+  const sMs = new Date(session.updated_at).getTime() || 0;
   return {
     backend: "supabase",
     persistent: true,
+    sig: `${sMs}|${players.length}:${maxPlayerMs}`,
     scope,
     session,
     teams,
@@ -221,24 +252,46 @@ async function getSupabaseSnapshot(scope: "public" | "admin"): Promise<AuctionSn
   };
 }
 
-export async function getSnapshot(scope: "public" | "admin"): Promise<AuctionSnapshot> {
+export async function getSnapshot(
+  scope: "public" | "admin",
+  clientSig?: string
+): Promise<pgDb.SnapshotOrUnchanged> {
   const kind = getBackendKind();
   if (kind === "supabase") {
-    return getSupabaseSnapshot(scope);
+    return getSupabaseSnapshot(scope, clientSig);
   }
   if (kind === "postgres") {
-    return pgDb.getAuctionSnapshot(scope);
+    return pgDb.getAuctionSnapshot(scope, clientSig);
   }
   const snap = sqliteDb.getAuctionSnapshot(scope);
+  const sig = `${snap.session.updated_at}|${snap.players.length}`;
   if (isEphemeralVercelSqlite()) {
     return {
       ...snap,
+      sig,
       persistent: false,
       persistenceReason:
         "Vercel temporary /tmp storage resets between serverless containers. Add PostgreSQL (POSTGRES_URL / DATABASE_URL) or Supabase in Vercel Settings and redeploy.",
     };
   }
-  return snap;
+  if (clientSig && clientSig === sig) {
+    return { unchanged: true, sig, serverTime: new Date().toISOString() };
+  }
+  return { ...snap, sig };
+}
+
+export async function getPlayerPhotoUrl(playerId: string): Promise<string | null> {
+  const kind = getBackendKind();
+  if (kind === "postgres") {
+    return pgDb.getPlayerPhotoById(playerId);
+  }
+  if (kind === "supabase") {
+    const sb = getSupabaseServerClient()!;
+    const { data } = await sb.from("public_players").select("photo_url").eq("id", playerId).maybeSingle();
+    return data?.photo_url ? String(data.photo_url) : null;
+  }
+  const snap = sqliteDb.getAuctionSnapshot("public");
+  return snap.players.find((p) => p.id === playerId)?.photo_url || null;
 }
 
 export async function registerPlayer(
@@ -308,9 +361,23 @@ export async function registerPlayer(
     .select("*")
     .single();
 
-  if (insErr) throw new Error(insErr.message);
+  if (insErr) {
+    await deletePlayerPhotoBlob(photoUrl);
+    throw new Error(insErr.message);
+  }
+  await sb
+    .from("auction_sessions")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", SESSION_ID);
   emitAuctionUpdate("player_registered");
-  return inserted as PlayerRecord;
+  return {
+    ...(inserted as PlayerRecord),
+    photo_url: safePublicPhotoRef(
+      String(inserted.id),
+      String(inserted.photo_url),
+      String(inserted.updated_at)
+    ),
+  };
 }
 
 export async function adminUpdatePlayer(
@@ -353,7 +420,7 @@ export async function adminUpdatePlayer(
   if (patch.bio !== undefined) updateBody.bio = patch.bio.trim().slice(0, 140);
   if (patch.status) updateBody.status = patch.status;
   if (patch.photo_data_url?.startsWith("data:image/")) {
-    updateBody.photo_url = await resolveSupabasePhotoUrl(sb, patch.photo_data_url);
+    updateBody.photo_url = await resolveSupabasePhotoUrl(sb, patch.photo_data_url, playerId);
   }
   if (patch.phone_number) {
     const norm = normalizePhone(patch.phone_number);
@@ -375,8 +442,15 @@ export async function adminUpdatePlayer(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
+  await sb
+    .from("auction_sessions")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", SESSION_ID);
   emitAuctionUpdate("player_updated");
-  return data as PlayerRecord;
+  return {
+    ...(data as PlayerRecord),
+    photo_url: safePublicPhotoRef(String(data.id), String(data.photo_url), String(data.updated_at)),
+  };
 }
 
 export async function toggleRegistrations(open: boolean): Promise<boolean> {
@@ -577,7 +651,10 @@ export async function dismissSoldBanner(): Promise<void> {
   }
 
   const sb = getSupabaseServerClient()!;
-  await sb.from("auction_sessions").update({ last_sold_banner: null }).eq("id", SESSION_ID);
+  await sb
+    .from("auction_sessions")
+    .update({ last_sold_banner: null, updated_at: new Date().toISOString() })
+    .eq("id", SESSION_ID);
   emitAuctionUpdate("banner_dismissed");
 }
 
@@ -594,6 +671,12 @@ export async function resetAuction(mode: "soft" | "full"): Promise<void> {
   }
 
   const sb = getSupabaseServerClient()!;
+  if (mode === "full") {
+    const { data: photos } = await sb.from("players").select("photo_url").range(0, 4999);
+    if (photos) {
+      await Promise.all(photos.map((r) => deletePlayerPhotoBlob(String(r.photo_url || ""))));
+    }
+  }
   await sb.from("bids").delete().neq("id", -1);
   await sb.from("teams").update({ remaining_purse: 10000 }).neq("id", "");
   await sb
@@ -652,6 +735,11 @@ export async function deletePlayer(playerId: string): Promise<{
       await sb.storage.from("player-photos").remove([objectName]).catch(() => {});
     }
   }
+  await deletePlayerPhotoBlob(photoUrl);
+  await sb
+    .from("auction_sessions")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", SESSION_ID);
 
   emitAuctionUpdate("player_deleted");
   return {
@@ -659,4 +747,213 @@ export async function deletePlayer(playerId: string): Promise<{
     refundedTeamId: data?.refunded_team_id ? String(data.refunded_team_id) : null,
     refundedAmount: Number(data?.refunded_amount || 0),
   };
+}
+
+export async function offloadPhotosToBlob(): Promise<{ migrated: number; skipped: number }> {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "postgres") {
+    return pgDb.offloadInlinePhotosToBlob();
+  }
+  if (kind === "supabase") {
+    const sb = getSupabaseServerClient()!;
+    const { data, error } = await sb
+      .from("players")
+      .select("id, photo_url")
+      .like("photo_url", "data:image/%")
+      .range(0, 4999);
+    if (error) throw new Error(error.message);
+    let migrated = 0;
+    let skipped = 0;
+    for (const r of data || []) {
+      const blobUrl = await uploadPlayerPhotoBlob(String(r.photo_url), String(r.id));
+      if (!blobUrl) {
+        skipped++;
+        continue;
+      }
+      await sb
+        .from("players")
+        .update({ photo_url: blobUrl, updated_at: new Date().toISOString() })
+        .eq("id", r.id);
+      migrated++;
+    }
+    if (migrated > 0) {
+      await sb
+        .from("auction_sessions")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", SESSION_ID);
+      emitAuctionUpdate("photos_offloaded");
+    }
+    return { migrated, skipped };
+  }
+  return { migrated: 0, skipped: 0 };
+}
+
+export async function exportFullBackup(): Promise<PortableAuctionBackup> {
+  const kind = getBackendKind();
+  if (kind === "postgres") {
+    return pgDb.exportPortableBackup();
+  }
+  if (kind === "supabase") {
+    const sb = getSupabaseServerClient()!;
+    const [sRes, tRes, pRes] = await Promise.all([
+      sb.from("auction_sessions").select("*").eq("id", SESSION_ID).single(),
+      sb.from("teams").select("*"),
+      sb.from("players").select("*").order("lot_number", { ascending: true }).range(0, 4999),
+    ]);
+    if (sRes.error) throw new Error(sRes.error.message);
+    if (tRes.error) throw new Error(tRes.error.message);
+    if (pRes.error) throw new Error(pRes.error.message);
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      session: sRes.data as AuctionSessionRecord,
+      teams: tRes.data as TeamRecord[],
+      players: pRes.data as PlayerRecord[],
+    };
+  }
+  const snap = sqliteDb.getAuctionSnapshot("admin");
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    session: snap.session,
+    teams: snap.teams,
+    players: snap.players.map((p) => ({
+      ...p,
+      photo_url: sqliteDb.readUploadAsDataUrl(p.photo_url),
+    })),
+  };
+}
+
+export async function importFullBackup(backup: PortableAuctionBackup): Promise<{
+  imported: number;
+  skippedDuplicates: number;
+}> {
+  assertPersistentWriteAllowed();
+  const kind = getBackendKind();
+  if (kind === "postgres") {
+    return pgDb.importPortableBackup(backup);
+  }
+  if (kind === "supabase") {
+    let imported = 0;
+    let skippedDuplicates = 0;
+    const sb = getSupabaseServerClient()!;
+    for (const p of backup.players || []) {
+      const norm = normalizePhone(p.phone_number || "");
+      if (!p.full_name || norm.length < 10) {
+        skippedDuplicates++;
+        continue;
+      }
+      const { data: dup } = await sb
+        .from("players")
+        .select("id")
+        .eq("phone_normalized", norm)
+        .maybeSingle();
+      if (dup) {
+        skippedDuplicates++;
+        continue;
+      }
+      let photoUrl = String(p.photo_url || "");
+      if (photoUrl.startsWith("data:image/")) {
+        photoUrl = await resolveSupabasePhotoUrl(sb, photoUrl, p.id);
+      }
+      const { error } = await sb.from("players").insert({
+        full_name: p.full_name.trim(),
+        photo_url: photoUrl,
+        building: PLAYER_BUILDING_OPTIONS.includes(p.building) ? p.building : "Others",
+        room_number: p.room_number || "-",
+        phone_number: p.phone_number || norm,
+        phone_normalized: norm,
+        role: p.role || "ALL_ROUNDER",
+        batting_style: p.batting_style || "Right-hand",
+        bowling_style: p.bowling_style || "Medium",
+        bio: (p.bio || "").slice(0, 140),
+        base_price: 100,
+        final_price: p.final_price ?? null,
+        status: p.status || "PENDING",
+        winning_team_id: p.winning_team_id ?? null,
+        round_number: p.round_number || 1,
+      });
+      if (error) skippedDuplicates++;
+      else imported++;
+    }
+    await sb
+      .from("auction_sessions")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", SESSION_ID);
+    emitAuctionUpdate("backup_restored");
+    return { imported, skippedDuplicates };
+  }
+
+  return sqliteDb.importBackupRecords(backup);
+}
+
+export async function recoverFromLegacyPostgres(sourceUrl?: string): Promise<{
+  imported: number;
+  skippedDuplicates: number;
+}> {
+  assertPersistentWriteAllowed();
+  const src = sourceUrl?.trim() || pgDb.getLegacyPostgresConnectionString();
+  if (!src) {
+    throw new Error(
+      "No previous Postgres connection string found. Paste the previous Postgres/Neon URL to import records."
+    );
+  }
+  const kind = getBackendKind();
+  if (kind === "postgres") {
+    return pgDb.migrateFromPostgresSource(src);
+  }
+  // If current active backend is Supabase or SQLite, read via temporary Postgres pool & restore into active backend
+  const { Pool } = await import("pg");
+  const isLocal = /localhost|127\.0\.0\.1/i.test(src);
+  const srcPool = new Pool({
+    connectionString: src,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+    max: 3,
+    connectionTimeoutMillis: 10000,
+  });
+  try {
+    const pRes = await srcPool.query("SELECT * FROM players ORDER BY lot_number ASC");
+    const players: PlayerRecord[] = pRes.rows.map((r) => ({
+      id: String(r.id),
+      lot_number: Number(r.lot_number),
+      full_name: String(r.full_name),
+      photo_url: String(r.photo_url),
+      building: String(r.building) as PlayerBuildingOption,
+      room_number: String(r.room_number || ""),
+      phone_number: String(r.phone_number || ""),
+      role: String(r.role) as PlayerRole,
+      batting_style: String(r.batting_style) as BattingStyle,
+      bowling_style: String(r.bowling_style) as BowlingStyle,
+      bio: String(r.bio || ""),
+      base_price: Number(r.base_price),
+      final_price: r.final_price !== null ? Number(r.final_price) : null,
+      status: String(r.status) as PlayerStatus,
+      winning_team_id: r.winning_team_id ? String(r.winning_team_id) : null,
+      round_number: Number(r.round_number || 1),
+      created_at: new Date(String(r.created_at)).toISOString(),
+      updated_at: new Date(String(r.updated_at)).toISOString(),
+    }));
+    return await importFullBackup({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      session: {
+        id: SESSION_ID,
+        title: "MLV Tournament Cricket Auction",
+        organizer: "MLV PG Service & Mess",
+        active_player_id: null,
+        highest_bid: 0,
+        highest_team_id: null,
+        current_round: 1,
+        state: "IDLE",
+        registrations_open: true,
+        last_sold_banner: null,
+        updated_at: new Date().toISOString(),
+      },
+      teams: [],
+      players,
+    });
+  } finally {
+    await srcPool.end().catch(() => {});
+  }
 }

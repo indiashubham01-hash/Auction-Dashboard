@@ -287,6 +287,8 @@ function SquadsDashboardInner() {
                       <img
                         src={p.photo_url}
                         alt={p.full_name}
+                        loading="lazy"
+                        decoding="async"
                         className="h-14 w-14 shrink-0 rounded-full border-2 border-[#f6ce6c] object-cover"
                       />
                       <div className="min-w-0 flex-1">
@@ -336,6 +338,8 @@ function SquadsDashboardInner() {
                   <img
                     src={p.photo_url}
                     alt={p.full_name}
+                    loading="lazy"
+                    decoding="async"
                     className="h-11 w-11 shrink-0 rounded-full border border-[#fb7185]/60 object-cover"
                   />
                   <div className="min-w-0">

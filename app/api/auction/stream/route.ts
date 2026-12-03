@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const encoder = new TextEncoder();
   let cleanup: (() => void) | null = null;
+  const isServerless = Boolean(process.env.VERCEL);
 
   const stream = new ReadableStream({
     start(controller) {
@@ -22,10 +23,21 @@ export async function GET() {
 
       const keepAlive = setInterval(() => {
         sendEvent("ping", { ts: Date.now() });
-      }, 20000);
+      }, 15000);
+
+      // Avoid hanging Vercel Serverless Functions until the 300s hard timeout
+      const closeTimer = isServerless
+        ? setTimeout(() => {
+            cleanup?.();
+            try {
+              controller.close();
+            } catch {}
+          }, 20000)
+        : null;
 
       cleanup = () => {
         clearInterval(keepAlive);
+        if (closeTimer) clearTimeout(closeTimer);
         unsub();
       };
     },
