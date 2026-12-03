@@ -1,6 +1,7 @@
 "use client";
 
 import { Award, Gavel, Sparkles, X } from "lucide-react";
+import { PortraitLightFallOverlay } from "@/components/StageSpotlights";
 import type { SoldCelebrationBanner } from "@/lib/auction-types";
 import { formatLotNumber, formatPoints, formatRoleLabel } from "@/lib/bidding-engine";
 
@@ -55,6 +56,7 @@ export function SoldCelebrationModal({
               alt={banner.player_name}
               className="h-full w-full object-cover"
             />
+            <PortraitLightFallOverlay hasPlayer energized compact />
           </div>
 
           <div className="space-y-1.5">

@@ -26,6 +26,7 @@ import React, { useEffect, useState } from "react";
 import { PhotoCropUploader } from "@/components/PhotoCropUploader";
 import { SoldCelebrationModal } from "@/components/SoldCelebrationModal";
 import { StageHeader } from "@/components/StageHeader";
+import { SpotlightPortraitFrame } from "@/components/StageSpotlights";
 import { AuctionProvider, useAuction } from "@/lib/auction-store";
 import type {
   BattingStyle,
@@ -583,10 +584,12 @@ function AdminConsoleInner() {
 
                     {activePlayer ? (
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                        <img
+                        <SpotlightPortraitFrame
                           src={activePlayer.photo_url}
                           alt={activePlayer.full_name}
-                          className="h-28 w-28 shrink-0 rounded-xl border-2 border-[#f6ce6c] object-cover object-top"
+                          hasPlayer
+                          energized={Boolean(leadingTeam && session?.state === "LIVE")}
+                          sizeClass="h-28 w-28"
                         />
                         <div className="min-w-0 flex-1">
                           <p className="m-0 text-xs font-bold uppercase tracking-wider text-[#f6ce6c]">

@@ -107,3 +107,42 @@ body {
     transform: scale(1);
   }
 }
+
+@keyframes spotlightBeamSway {
+  0%,
+  100% {
+    opacity: 0.86;
+    transform: rotate(-1.5deg) scaleX(1);
+  }
+  50% {
+    opacity: 1;
+    transform: rotate(1.5deg) scaleX(1.04);
+  }
+}
+
+@keyframes moteDrift {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0px);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-6px);
+  }
+}
+
+.spotlight-beam-live {
+  animation: spotlightBeamSway 4.8s ease-in-out infinite;
+}
+
+.spotlight-motes-live {
+  animation: moteDrift 5.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-beam-live,
+  .spotlight-motes-live {
+    animation: none !important;
+  }
+}

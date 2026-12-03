@@ -13,6 +13,7 @@ import {
 import React, { useEffect, useState } from "react";
 import { SoldCelebrationModal } from "@/components/SoldCelebrationModal";
 import { StageHeader } from "@/components/StageHeader";
+import { SpotlightPortraitFrame } from "@/components/StageSpotlights";
 import { AuctionProvider, useAuction } from "@/lib/auction-store";
 import {
   BUILDING_CONFIGS,
@@ -308,13 +309,21 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
             {/* Main Grid: Active Lot + Big Bid Button vs History & Rival Purse Ticker */}
             <div className="grid gap-6 lg:grid-cols-3">
               <div className="space-y-4 lg:col-span-2">
-                <div className="rounded-2xl border-2 border-[#d4a44a] bg-gradient-to-b from-[#17112a] to-[#0b0918] p-5">
+                <div
+                  className={`rounded-2xl border-2 p-5 transition-colors duration-500 ${
+                    activePlayer && leadingTeam && session?.state === "LIVE"
+                      ? "border-[#67e8f9] bg-gradient-to-b from-[#0d2436] via-[#150f29] to-[#0b0918]"
+                      : "border-[#d4a44a] bg-gradient-to-b from-[#17112a] to-[#0b0918]"
+                  }`}
+                >
                   {activePlayer ? (
                     <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                      <img
+                      <SpotlightPortraitFrame
                         src={activePlayer.photo_url}
                         alt={activePlayer.full_name}
-                        className="h-36 w-36 shrink-0 self-center rounded-2xl border-2 border-[#f6ce6c] object-cover object-top shadow-[0_0_24px_rgba(246,206,108,0.25)]"
+                        hasPlayer
+                        energized={Boolean(leadingTeam && session?.state === "LIVE")}
+                        sizeClass="h-36 w-36 self-center"
                       />
                       <div className="flex-1 text-center sm:text-left">
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f6ce6c]/60 bg-[#2a1026] px-3 py-0.5 text-xs font-bold uppercase tracking-wider text-[#f6ce6c]">

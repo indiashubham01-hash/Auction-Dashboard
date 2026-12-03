@@ -3,6 +3,11 @@
 import { Maximize2, Minimize2, PauseCircle, Radio, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import {
+  PortraitLightFallOverlay,
+  ProsceniumSpotlights,
+  SpotlightPortraitFrame,
+} from "@/components/StageSpotlights";
 import type { AuctionSnapshot } from "@/lib/auction-types";
 import {
   formatLotNumber,
@@ -40,6 +45,12 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
   const soldCount = players.filter((p) => p.status === "SOLD").length;
   const round = session?.current_round ?? 1;
   const playState = session?.state ?? "IDLE";
+  const energizedSpotlights = Boolean(activePlayer && hasLeader && playState === "LIVE");
+  const archSpotlightGlow = energizedSpotlights
+    ? "drop-shadow(0 0 18px rgba(103,232,249,0.42)) drop-shadow(0 0 10px rgba(246,206,108,0.4))"
+    : activePlayer
+    ? "drop-shadow(0 0 12px rgba(246,206,108,0.38))"
+    : undefined;
 
   const toggleFullscreen = () => {
     if (typeof document === "undefined") return;
@@ -63,16 +74,10 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
               backgroundRepeat: "repeat",
             }}
           />
-          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            <div
-              className="absolute inset-0 blur-2xl opacity-75"
-              style={{
-                background:
-                  "conic-gradient(from 142deg at 36% 10%, rgba(255,248,225,0) 0deg, rgba(255,248,225,0.22) 10deg, rgba(255,248,225,0) 24deg, transparent 360deg), conic-gradient(from 194deg at 64% 10%, rgba(255,248,225,0) 0deg, rgba(255,248,225,0.22) 10deg, rgba(255,248,225,0) 24deg, transparent 360deg)",
-                maskImage: "linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.4) 38%, rgba(0,0,0,0) 58%)",
-              }}
-            />
-          </div>
+          <ProsceniumSpotlights
+            hasPlayer={Boolean(activePlayer)}
+            energized={energizedSpotlights}
+          />
           <div className="stage-apron-floor" aria-hidden="true" />
 
           {/* Header Bar */}
@@ -375,16 +380,23 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
                 </p>
               </div>
             )}
+            <PortraitLightFallOverlay
+              hasPlayer={Boolean(activePlayer)}
+              energized={energizedSpotlights}
+            />
             <div
-              className="pointer-events-none absolute inset-0 shadow-[inset_0_0_30px_16px_#0b0918]"
+              className="pointer-events-none absolute inset-0 shadow-[inset_0_-28px_28px_-10px_#0b0918]"
               aria-hidden="true"
             />
           </figure>
 
           <figure
-            className="r-arch-crown z-20 m-0 pointer-events-none"
+            className="r-arch-crown z-20 m-0 pointer-events-none transition-[filter] duration-500"
             data-region="arch-crown"
-            style={{ height: "calc(var(--r-arch-crown-h) + 0.35%)" }}
+            style={{
+              height: "calc(var(--r-arch-crown-h) + 0.35%)",
+              filter: archSpotlightGlow,
+            }}
           >
             <img
               src="/assets/plates/arch-crown.png"
@@ -392,10 +404,18 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
               className="h-full w-full object-cover object-center"
             />
           </figure>
-          <figure className="r-arch-pillar-left z-20 m-0 pointer-events-none" data-region="arch-pillar-left">
+          <figure
+            className="r-arch-pillar-left z-20 m-0 pointer-events-none transition-[filter] duration-500"
+            data-region="arch-pillar-left"
+            style={{ filter: archSpotlightGlow }}
+          >
             <img src="/assets/plates/arch-pillar-left.png" alt="" className="h-full w-full object-cover object-center" />
           </figure>
-          <figure className="r-arch-pillar-right z-20 m-0 pointer-events-none" data-region="arch-pillar-right">
+          <figure
+            className="r-arch-pillar-right z-20 m-0 pointer-events-none transition-[filter] duration-500"
+            data-region="arch-pillar-right"
+            style={{ filter: archSpotlightGlow }}
+          >
             <img src="/assets/plates/arch-pillar-right.png" alt="" className="h-full w-full object-cover object-center" />
           </figure>
           <figure className="r-nameplate-ribbon z-30 m-0 pointer-events-none" data-region="nameplate-ribbon">
@@ -668,28 +688,32 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
         </div>
 
         {/* Spotlight Player Card */}
-        <div className="rounded-2xl border-2 border-[#d4a44a] bg-gradient-to-b from-[#170e29] to-[#0b0918] p-4 shadow-[0_12px_32px_rgba(0,0,0,0.65)]">
+        <div
+          className={`relative overflow-hidden rounded-2xl border-2 p-4 shadow-[0_12px_32px_rgba(0,0,0,0.65)] transition-colors duration-500 ${
+            energizedSpotlights
+              ? "border-[#67e8f9] bg-gradient-to-b from-[#0d2738] via-[#150e28] to-[#0b0918]"
+              : "border-[#d4a44a] bg-gradient-to-b from-[#170e29] to-[#0b0918]"
+          }`}
+        >
           <div className="flex flex-col items-center gap-4 sm:flex-row">
-            <div className="relative h-44 w-44 shrink-0 overflow-hidden rounded-2xl border-2 border-[#f6ce6c] bg-[#090713]">
-              {activePlayer ? (
+            <SpotlightPortraitFrame
+              src={activePlayer?.photo_url}
+              alt={activePlayer?.full_name}
+              hasPlayer={Boolean(activePlayer)}
+              energized={energizedSpotlights}
+              sizeClass="h-44 w-44"
+            >
+              <div className="flex h-full w-full flex-col items-center justify-center p-4 text-center">
                 <img
-                  src={activePlayer.photo_url}
-                  alt={activePlayer.full_name}
-                  className="h-full w-full object-cover object-top"
+                  src="/assets/plates/tournament-crest.png"
+                  alt="MLV Crest"
+                  className="mb-2 h-16 w-16 object-contain"
                 />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center p-4 text-center">
-                  <img
-                    src="/assets/plates/tournament-crest.png"
-                    alt="MLV Crest"
-                    className="mb-2 h-16 w-16 object-contain"
-                  />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#f6ce6c]">
-                    Awaiting Next Player
-                  </span>
-                </div>
-              )}
-            </div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#f6ce6c]">
+                  Awaiting Next Player
+                </span>
+              </div>
+            </SpotlightPortraitFrame>
 
             <div className="flex-1 text-center sm:text-left">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#f6ce6c]/50 bg-[#2a1026] px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-[#f6ce6c]">
