@@ -498,10 +498,11 @@ export async function setActivePlayer(playerId: string, roundNumber?: number): P
 
   const sb = getSupabaseServerClient()!;
   const { data: session } = await sb.from("auction_sessions").select("*").eq("id", SESSION_ID).single();
+  const now = new Date().toISOString();
   if (session?.active_player_id && session.active_player_id !== playerId) {
     await sb
       .from("players")
-      .update({ status: session.current_round >= 2 ? "UNSOLD" : "VERIFIED" })
+      .update({ status: session.current_round >= 2 ? "UNSOLD" : "VERIFIED", updated_at: now })
       .eq("id", session.active_player_id)
       .eq("status", "UNDER_HAMMER");
   }
@@ -509,7 +510,10 @@ export async function setActivePlayer(playerId: string, roundNumber?: number): P
   if (pErr || !p) throw new Error("Player not found");
   const nextRound = roundNumber ?? (p.status === "UNSOLD" ? Math.max(2, session?.current_round || 2) : 1);
   await sb.from("bids").delete().eq("player_id", playerId).eq("round_number", nextRound);
-  await sb.from("players").update({ status: "UNDER_HAMMER", round_number: nextRound }).eq("id", playerId);
+  await sb
+    .from("players")
+    .update({ status: "UNDER_HAMMER", round_number: nextRound, updated_at: now })
+    .eq("id", playerId);
   await sb
     .from("auction_sessions")
     .update({
@@ -519,7 +523,7 @@ export async function setActivePlayer(playerId: string, roundNumber?: number): P
       current_round: nextRound,
       state: "LIVE",
       last_sold_banner: null,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     })
     .eq("id", SESSION_ID);
   emitAuctionUpdate("active_player_changed");
@@ -583,9 +587,57 @@ export async function undoLastBid(): Promise<{ restoredBid: number }> {
 
   const sb = getSupabaseServerClient()!;
   const { data, error } = await sb.rpc("undo_last_bid", { p_session: SESSION_ID });
-  if (error) throw new Error(error.message);
+  if (!error) {
+    emitAuctionUpdate("bid_undone");
+    return { restoredBid: Number(data?.restored_bid || 0) };
+  }
+  if (!/could not find the function|schema cache|42883/i.test(error.message)) {
+    throw new Error(error.message);
+  }
+
+  const { data: sess, error: sErr } = await sb
+    .from("auction_sessions")
+    .select("active_player_id, current_round")
+    .eq("id", SESSION_ID)
+    .single();
+  if (sErr || !sess?.active_player_id) throw new Error("No active player on stage");
+
+  const { data: lastBids } = await sb
+    .from("bids")
+    .select("id, amount")
+    .eq("session_id", SESSION_ID)
+    .eq("player_id", sess.active_player_id)
+    .eq("round_number", sess.current_round)
+    .order("id", { ascending: false })
+    .limit(1);
+  if (!lastBids || lastBids.length === 0) {
+    throw new Error("No bids to undo for current player");
+  }
+
+  const { error: delErr } = await sb.from("bids").delete().eq("id", lastBids[0].id);
+  if (delErr) throw new Error(delErr.message);
+
+  const { data: prevBid } = await sb
+    .from("bids")
+    .select("amount, team_id")
+    .eq("session_id", SESSION_ID)
+    .eq("player_id", sess.active_player_id)
+    .eq("round_number", sess.current_round)
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const restoredBid = Number(prevBid?.amount || 0);
+  await sb
+    .from("auction_sessions")
+    .update({
+      highest_bid: restoredBid,
+      highest_team_id: prevBid?.team_id || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", SESSION_ID);
   emitAuctionUpdate("bid_undone");
-  return { restoredBid: Number(data.restored_bid || 0) };
+  return { restoredBid };
 }
 
 export async function confirmSale(): Promise<SoldCelebrationBanner> {
@@ -620,9 +672,10 @@ export async function markUnsold(): Promise<void> {
     .eq("id", SESSION_ID)
     .single();
   if (!session?.active_player_id) throw new Error("No player on stage.");
+  const now = new Date().toISOString();
   await sb
     .from("players")
-    .update({ status: "UNSOLD", winning_team_id: null, final_price: null })
+    .update({ status: "UNSOLD", winning_team_id: null, final_price: null, updated_at: now })
     .eq("id", session.active_player_id);
   await sb
     .from("auction_sessions")
@@ -632,7 +685,7 @@ export async function markUnsold(): Promise<void> {
       highest_team_id: null,
       state: "IDLE",
       last_sold_banner: null,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     })
     .eq("id", SESSION_ID);
   emitAuctionUpdate("player_unsold");
@@ -696,7 +749,13 @@ export async function resetAuction(mode: "soft" | "full"): Promise<void> {
   } else {
     await sb
       .from("players")
-      .update({ status: "VERIFIED", final_price: null, winning_team_id: null, round_number: 1 })
+      .update({
+        status: "VERIFIED",
+        final_price: null,
+        winning_team_id: null,
+        round_number: 1,
+        updated_at: new Date().toISOString(),
+      })
       .in("status", ["SOLD", "UNSOLD", "UNDER_HAMMER"]);
   }
   emitAuctionUpdate("auction_reset");
@@ -726,9 +785,65 @@ export async function deletePlayer(playerId: string): Promise<{
     p_session: SESSION_ID,
     p_player: playerId,
   });
-  if (error) throw new Error(error.message);
 
-  const photoUrl = String(data?.photo_url || "");
+  let deletedName = String(data?.deleted_name || "Player");
+  let refundedTeamId: string | null = data?.refunded_team_id ? String(data.refunded_team_id) : null;
+  let refundedAmount = Number(data?.refunded_amount || 0);
+  let photoUrl = String(data?.photo_url || "");
+
+  if (error) {
+    if (!/could not find the function|schema cache|42883/i.test(error.message)) {
+      throw new Error(error.message);
+    }
+    const { data: p, error: pErr } = await sb
+      .from("players")
+      .select("*")
+      .eq("id", playerId)
+      .maybeSingle();
+    if (pErr || !p) throw new Error("Player record not found");
+
+    deletedName = String(p.full_name || "Player");
+    photoUrl = String(p.photo_url || "");
+
+    if (p.status === "SOLD" && p.winning_team_id && Number(p.final_price || 0) > 0) {
+      const { data: tm } = await sb
+        .from("teams")
+        .select("remaining_purse")
+        .eq("id", p.winning_team_id)
+        .single();
+      if (tm) {
+        await sb
+          .from("teams")
+          .update({ remaining_purse: Number(tm.remaining_purse) + Number(p.final_price) })
+          .eq("id", p.winning_team_id);
+        refundedTeamId = String(p.winning_team_id);
+        refundedAmount = Number(p.final_price);
+      }
+    }
+
+    const { data: sess } = await sb
+      .from("auction_sessions")
+      .select("active_player_id, last_sold_banner")
+      .eq("id", SESSION_ID)
+      .single();
+    const sessPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (sess?.active_player_id === playerId) {
+      sessPatch.active_player_id = null;
+      sessPatch.highest_bid = 0;
+      sessPatch.highest_team_id = null;
+      sessPatch.state = "IDLE";
+    }
+    const banner = sess?.last_sold_banner as { player_id?: string } | null;
+    if (banner?.player_id === playerId) {
+      sessPatch.last_sold_banner = null;
+    }
+
+    await sb.from("bids").delete().eq("player_id", playerId);
+    const { error: delPErr } = await sb.from("players").delete().eq("id", playerId);
+    if (delPErr) throw new Error(delPErr.message);
+    await sb.from("auction_sessions").update(sessPatch).eq("id", SESSION_ID);
+  }
+
   if (photoUrl.includes("/player-photos/")) {
     const objectName = photoUrl.split("/player-photos/").pop();
     if (objectName) {
@@ -743,9 +858,9 @@ export async function deletePlayer(playerId: string): Promise<{
 
   emitAuctionUpdate("player_deleted");
   return {
-    deletedName: String(data?.deleted_name || "Player"),
-    refundedTeamId: data?.refunded_team_id ? String(data.refunded_team_id) : null,
-    refundedAmount: Number(data?.refunded_amount || 0),
+    deletedName,
+    refundedTeamId,
+    refundedAmount,
   };
 }
 
@@ -838,17 +953,30 @@ export async function importFullBackup(backup: PortableAuctionBackup): Promise<{
     let imported = 0;
     let skippedDuplicates = 0;
     const sb = getSupabaseServerClient()!;
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const { data: teamRows } = await sb.from("teams").select("id, total_purse");
+    const validTeams = new Map((teamRows || []).map((t) => [String(t.id), Number(t.total_purse || 10000)]));
+
     for (const p of backup.players || []) {
       const norm = normalizePhone(p.phone_number || "");
       if (!p.full_name || norm.length < 10) {
         skippedDuplicates++;
         continue;
       }
-      const { data: dup } = await sb
-        .from("players")
-        .select("id")
-        .eq("phone_normalized", norm)
-        .maybeSingle();
+      const hasValidUuid = Boolean(p.id && uuidRegex.test(String(p.id)));
+      const { data: dup } = hasValidUuid
+        ? await sb
+            .from("players")
+            .select("id")
+            .or(`id.eq.${String(p.id)},phone_normalized.eq.${norm}`)
+            .limit(1)
+            .maybeSingle()
+        : await sb
+            .from("players")
+            .select("id")
+            .eq("phone_normalized", norm)
+            .limit(1)
+            .maybeSingle();
       if (dup) {
         skippedDuplicates++;
         continue;
@@ -857,7 +985,13 @@ export async function importFullBackup(backup: PortableAuctionBackup): Promise<{
       if (photoUrl.startsWith("data:image/")) {
         photoUrl = await resolveSupabasePhotoUrl(sb, photoUrl, p.id);
       }
+      const winTeamId =
+        p.winning_team_id && validTeams.has(String(p.winning_team_id))
+          ? String(p.winning_team_id)
+          : null;
+      const now = new Date().toISOString();
       const { error } = await sb.from("players").insert({
+        ...(hasValidUuid ? { id: String(p.id) } : {}),
         full_name: p.full_name.trim(),
         photo_url: photoUrl,
         building: PLAYER_BUILDING_OPTIONS.includes(p.building) ? p.building : "Others",
@@ -871,15 +1005,44 @@ export async function importFullBackup(backup: PortableAuctionBackup): Promise<{
         base_price: 100,
         final_price: p.final_price ?? null,
         status: p.status || "PENDING",
-        winning_team_id: p.winning_team_id ?? null,
+        winning_team_id: winTeamId,
         round_number: p.round_number || 1,
+        created_at: p.created_at || now,
+        updated_at: p.updated_at || now,
       });
       if (error) skippedDuplicates++;
       else imported++;
     }
+
+    // Recompute each team's remaining_purse accurately from SOLD players
+    const { data: soldRows } = await sb
+      .from("players")
+      .select("winning_team_id, final_price")
+      .eq("status", "SOLD")
+      .range(0, 4999);
+    const spentByTeam = new Map<string, number>();
+    for (const s of soldRows || []) {
+      if (s.winning_team_id && s.final_price) {
+        const tid = String(s.winning_team_id);
+        spentByTeam.set(tid, (spentByTeam.get(tid) ?? 0) + Number(s.final_price));
+      }
+    }
+    for (const [tid, totalPurse] of validTeams.entries()) {
+      const rem = Math.max(0, totalPurse - (spentByTeam.get(tid) ?? 0));
+      await sb.from("teams").update({ remaining_purse: rem }).eq("id", tid);
+    }
+
     await sb
       .from("auction_sessions")
-      .update({ updated_at: new Date().toISOString() })
+      .update({
+        ...(backup.session
+          ? {
+              registrations_open: Boolean(backup.session.registrations_open),
+              current_round: Math.max(1, Number(backup.session.current_round || 1)),
+            }
+          : {}),
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", SESSION_ID);
     emitAuctionUpdate("backup_restored");
     return { imported, skippedDuplicates };

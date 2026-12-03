@@ -11,7 +11,6 @@ import type {
   PlayerRole,
   PlayerStatus,
 } from "./auction-types";
-import { getSupabaseBrowserClient } from "./supabase";
 
 interface AuctionContextValue {
   snapshot: AuctionSnapshot | null;
@@ -166,31 +165,8 @@ export function AuctionProvider({
       };
     } catch {}
 
-    // 2. Optional Supabase Realtime Postgres Changes subscription
-    const sb = getSupabaseBrowserClient();
-    const channel = sb
-      ? sb
-          .channel("mlv-live-auction")
-          .on("postgres_changes", { event: "*", schema: "public", table: "auction_sessions" }, () => {
-            void refreshSnapshot(undefined, true);
-          })
-          .on("postgres_changes", { event: "*", schema: "public", table: "bids" }, () => {
-            void refreshSnapshot(undefined, true);
-          })
-          .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
-            void refreshSnapshot(undefined, true);
-          })
-          .on("postgres_changes", { event: "*", schema: "public", table: "teams" }, () => {
-            void refreshSnapshot(undefined, true);
-          })
-          .subscribe()
-      : null;
-
     return () => {
       bc?.close();
-      if (channel && sb) {
-        void sb.removeChannel(channel);
-      }
     };
   }, [refreshAuth, refreshSnapshot, scope]);
 
