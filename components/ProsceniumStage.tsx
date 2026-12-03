@@ -77,6 +77,9 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
           <ProsceniumSpotlights
             hasPlayer={Boolean(activePlayer)}
             energized={energizedSpotlights}
+            bidAmount={currentBid}
+            playerId={activePlayer?.id ?? null}
+            accentColor={leadingTeam?.badge_color ?? null}
           />
           <div className="stage-apron-floor" aria-hidden="true" />
 
@@ -383,6 +386,9 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
             <PortraitLightFallOverlay
               hasPlayer={Boolean(activePlayer)}
               energized={energizedSpotlights}
+              bidAmount={currentBid}
+              playerId={activePlayer?.id ?? null}
+              accentColor={leadingTeam?.badge_color ?? null}
             />
             <div
               className="pointer-events-none absolute inset-0 shadow-[inset_0_-28px_28px_-10px_#0b0918]"
@@ -701,6 +707,9 @@ export function ProsceniumStage({ snapshot, connected, mode }: ProsceniumStagePr
               alt={activePlayer?.full_name}
               hasPlayer={Boolean(activePlayer)}
               energized={energizedSpotlights}
+              bidAmount={currentBid}
+              playerId={activePlayer?.id ?? null}
+              accentColor={leadingTeam?.badge_color ?? null}
               sizeClass="h-44 w-44"
             >
               <div className="flex h-full w-full flex-col items-center justify-center p-4 text-center">

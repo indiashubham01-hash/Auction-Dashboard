@@ -323,6 +323,9 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                         alt={activePlayer.full_name}
                         hasPlayer
                         energized={Boolean(leadingTeam && session?.state === "LIVE")}
+                        bidAmount={session?.highest_bid ?? 0}
+                        playerId={activePlayer.id}
+                        accentColor={leadingTeam?.badge_color ?? null}
                         sizeClass="h-36 w-36 self-center"
                       />
                       <div className="flex-1 text-center sm:text-left">

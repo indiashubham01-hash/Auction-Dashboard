@@ -56,7 +56,13 @@ export function SoldCelebrationModal({
               alt={banner.player_name}
               className="h-full w-full object-cover"
             />
-            <PortraitLightFallOverlay hasPlayer energized compact />
+            <PortraitLightFallOverlay
+              hasPlayer
+              energized
+              playerId={banner.player_id}
+              bidAmount={banner.final_price}
+              compact
+            />
           </div>
 
           <div className="space-y-1.5">

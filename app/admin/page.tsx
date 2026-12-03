@@ -673,6 +673,9 @@ function AdminConsoleInner() {
                           alt={activePlayer.full_name}
                           hasPlayer
                           energized={Boolean(leadingTeam && session?.state === "LIVE")}
+                          bidAmount={session?.highest_bid ?? 0}
+                          playerId={activePlayer.id}
+                          accentColor={leadingTeam?.badge_color ?? null}
                           sizeClass="h-28 w-28"
                         />
                         <div className="min-w-0 flex-1">
