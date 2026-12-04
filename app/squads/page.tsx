@@ -4,7 +4,12 @@ import { Award, Ban, Download, TrendingUp, Trophy, Users } from "lucide-react";
 import { useState } from "react";
 import { StageHeader } from "@/components/StageHeader";
 import { AuctionProvider, useAuction } from "@/lib/auction-store";
-import { formatLotNumber, formatPoints, formatRoleLabel } from "@/lib/bidding-engine";
+import {
+  formatLotNumber,
+  formatPoints,
+  formatRoleLabel,
+  getBuildingLeadership,
+} from "@/lib/bidding-engine";
 import {
   exportBuildingRosterCsv,
   exportBuildingRosterExcel,
@@ -197,6 +202,14 @@ function SquadsDashboardInner() {
                     <p className="m-0 tabular-nums text-xs text-[#cab6a6]">
                       {formatPoints(t.remaining_purse)} Pts · {t.players_bought}/{t.max_squad_size}
                     </p>
+                    {(() => {
+                      const lead = getBuildingLeadership(t.id);
+                      return lead ? (
+                        <p className="m-0 truncate text-[10px] font-medium text-[#f6ce6c]/90">
+                          Capt: {lead.captain} · Own: {lead.owner}
+                        </p>
+                      ) : null;
+                    })()}
                   </div>
                 </button>
               );
@@ -219,6 +232,14 @@ function SquadsDashboardInner() {
                     >
                       {activeTeam.name} Squad Roster
                     </h2>
+                    {(() => {
+                      const lead = getBuildingLeadership(activeTeam.id);
+                      return lead ? (
+                        <p className="m-0 mt-0.5 text-xs font-semibold text-[#a5f3fc]">
+                          Captain: {lead.captain} · Owner: {lead.owner}
+                        </p>
+                      ) : null;
+                    })()}
                     <p className="m-0 tabular-nums text-xs text-[#cab6a6]">
                       Remaining: {formatPoints(activeTeam.remaining_purse)} Pts · Bought:{" "}
                       {activeTeam.players_bought}/{activeTeam.max_squad_size} · Max Safe Bid:{" "}

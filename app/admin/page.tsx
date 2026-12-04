@@ -47,6 +47,7 @@ import {
   formatLotNumber,
   formatPoints,
   formatRoleLabel,
+  getBuildingLeadership,
   PLAYER_BUILDING_OPTIONS,
   PLAYER_ROLES,
 } from "@/lib/bidding-engine";
@@ -1228,6 +1229,14 @@ function AdminConsoleInner() {
                         <img src={t.crest_url} alt={t.name} className="h-10 w-10 shrink-0 object-contain" />
                         <div className="min-w-0">
                           <p className="m-0 truncate text-sm font-bold text-[#f6f1e2]">{t.name}</p>
+                          {(() => {
+                            const lead = getBuildingLeadership(t.id);
+                            return lead ? (
+                              <p className="m-0 truncate text-[10px] font-medium text-[#f6ce6c]/90">
+                                C: {lead.captain} · O: {lead.owner}
+                              </p>
+                            ) : null;
+                          })()}
                           <p className="m-0 tabular-nums text-[11px] text-[#cab6a6]">
                             {formatPoints(t.remaining_purse)} Pts · {t.players_bought}/{t.max_squad_size}
                           </p>
@@ -1250,6 +1259,14 @@ function AdminConsoleInner() {
                           >
                             {monitoredTeam.name} — Synced Roster ({monitoredSquad.length}/{monitoredTeam.max_squad_size})
                           </h3>
+                          {(() => {
+                            const lead = getBuildingLeadership(monitoredTeam.id);
+                            return lead ? (
+                              <p className="m-0 mt-0.5 text-xs font-semibold text-[#a5f3fc]">
+                                Captain: {lead.captain} · Owner: {lead.owner}
+                              </p>
+                            ) : null;
+                          })()}
                           <p className="m-0 tabular-nums text-xs text-[#cab6a6]">
                             Remaining Purse: {formatPoints(monitoredTeam.remaining_purse)} Pts · Max Bid:{" "}
                             {formatPoints(monitoredTeam.max_possible_bid)} Pts · Total Spent:{" "}

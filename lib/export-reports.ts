@@ -2,7 +2,12 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import type { AuctionSnapshot, PlayerRecord, TeamRecord } from "./auction-types";
-import { formatLotNumber, formatPoints, formatRoleLabel } from "./bidding-engine";
+import {
+  formatLotNumber,
+  formatPoints,
+  formatRoleLabel,
+  getBuildingLeadership,
+} from "./bidding-engine";
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -75,8 +80,19 @@ export function exportBuildingRosterCsv(
     ...(includePrivate ? [p.room_number || "", p.phone_number || ""] : []),
   ]);
 
+  const lead = getBuildingLeadership(team.id);
   const csvLines = [
-    [team.name, "Remaining Purse:", team.remaining_purse, "Players:", `${teamPlayers.length}/${team.max_squad_size}`],
+    [
+      team.name,
+      "Captain:",
+      lead?.captain ?? "—",
+      "Owner:",
+      lead?.owner ?? "—",
+      "Remaining Purse:",
+      team.remaining_purse,
+      "Players:",
+      `${teamPlayers.length}/${team.max_squad_size}`,
+    ],
     [],
     headers,
     ...rows,
@@ -131,10 +147,11 @@ export function exportBuildingRosterPdf(
   doc.setTextColor(246, 241, 226);
   doc.setFontSize(12);
   doc.text(`${team.name} — Official Building Squad Roster`, 40, 55);
+  const lead = getBuildingLeadership(team.id);
   doc.setFontSize(9.5);
   doc.setTextColor(202, 182, 166);
   doc.text(
-    `Remaining Purse: ${formatPoints(team.remaining_purse)} Pts  |  Squad: ${teamPlayers.length}/${team.max_squad_size}  |  Spent: ${formatPoints(team.total_purse - team.remaining_purse)} Pts`,
+    `Captain: ${lead?.captain ?? "—"}  |  Owner: ${lead?.owner ?? "—"}  |  Purse: ${formatPoints(team.remaining_purse)} Pts  |  Squad: ${teamPlayers.length}/${team.max_squad_size}`,
     40,
     73
   );
@@ -196,13 +213,18 @@ export function exportFullReportExcel(snapshot: AuctionSnapshot, includePrivate 
   const wb = XLSX.utils.book_new();
   const teamMap = new Map(snapshot.teams.map((t) => [t.id, t]));
 
-  const summaryRows = snapshot.teams.map((t) => ({
-    Building: t.name,
-    "Players Bought": `${t.players_bought}/${t.max_squad_size}`,
-    "Total Spent (Pts)": t.total_purse - t.remaining_purse,
-    "Remaining Purse (Pts)": t.remaining_purse,
-    "Max Possible Bid (Pts)": t.max_possible_bid,
-  }));
+  const summaryRows = snapshot.teams.map((t) => {
+    const lead = getBuildingLeadership(t.id);
+    return {
+      Building: t.name,
+      Captain: lead?.captain ?? "—",
+      Owner: lead?.owner ?? "—",
+      "Players Bought": `${t.players_bought}/${t.max_squad_size}`,
+      "Total Spent (Pts)": t.total_purse - t.remaining_purse,
+      "Remaining Purse (Pts)": t.remaining_purse,
+      "Max Possible Bid (Pts)": t.max_possible_bid,
+    };
+  });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "Buildings Summary");
 
   const allPlayerRows = snapshot.players.map((p) => mapPlayerExportRow(p, teamMap, includePrivate));
@@ -253,14 +275,18 @@ export function exportFullReportPdf(snapshot: AuctionSnapshot, includePrivate = 
 
   autoTable(doc, {
     startY: 88,
-    head: [["Building", "Players Bought", "Points Spent", "Remaining Purse", "Max Possible Bid"]],
-    body: snapshot.teams.map((t) => [
-      t.name,
-      `${t.players_bought}/${t.max_squad_size}`,
-      formatPoints(t.total_purse - t.remaining_purse),
-      formatPoints(t.remaining_purse),
-      formatPoints(t.max_possible_bid),
-    ]),
+    head: [["Building", "Captain / Owner", "Players Bought", "Points Spent", "Remaining Purse", "Max Possible Bid"]],
+    body: snapshot.teams.map((t) => {
+      const lead = getBuildingLeadership(t.id);
+      return [
+        t.name,
+        lead ? `${lead.captain} / ${lead.owner}` : "—",
+        `${t.players_bought}/${t.max_squad_size}`,
+        formatPoints(t.total_purse - t.remaining_purse),
+        formatPoints(t.remaining_purse),
+        formatPoints(t.max_possible_bid),
+      ];
+    }),
     styles: { fontSize: 9, cellPadding: 5 },
     headStyles: { fillColor: [27, 13, 45], textColor: [246, 206, 108] },
   });

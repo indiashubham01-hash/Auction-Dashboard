@@ -21,6 +21,8 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
   short_code: string;
   badge_color: string;
   crest_url: string;
+  captain_name: string;
+  owner_name: string;
 }> = [
   {
     id: "parmeshwar-niwas",
@@ -29,6 +31,8 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
     short_code: "PN",
     badge_color: "#2563eb",
     crest_url: "/assets/plates/team-crest-1.png",
+    captain_name: "Kartik Raj",
+    owner_name: "Ankit",
   },
   {
     id: "shiv-niwas",
@@ -37,6 +41,8 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
     short_code: "SN",
     badge_color: "#0891b2",
     crest_url: "/assets/plates/team-crest-2.png",
+    captain_name: "Aditya Kumar",
+    owner_name: "Abhishek Kumar",
   },
   {
     id: "ganesh-niwas",
@@ -45,6 +51,8 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
     short_code: "GN",
     badge_color: "#b91c1c",
     crest_url: "/assets/plates/team-crest-3.png",
+    captain_name: "Harsh Raj",
+    owner_name: "Aman Gupta",
   },
   {
     id: "new-building",
@@ -53,6 +61,8 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
     short_code: "NB",
     badge_color: "#0f766e",
     crest_url: "/assets/plates/team-crest-4.png",
+    captain_name: "Raghvendra Pratap Singh",
+    owner_name: "Yuvraj Singh",
   },
   {
     id: "mess-building",
@@ -61,8 +71,21 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
     short_code: "MB",
     badge_color: "#b45309",
     crest_url: "/assets/plates/team-crest-5.png",
+    captain_name: "Aditya Sinha",
+    owner_name: "Ayush Dubey",
   },
 ];
+
+export function getBuildingLeadership(teamIdOrSlug: string): {
+  captain: string;
+  owner: string;
+} | null {
+  const match = BUILDING_CONFIGS.find(
+    (b) => b.id === teamIdOrSlug || b.slug === teamIdOrSlug
+  );
+  if (!match) return null;
+  return { captain: match.captain_name, owner: match.owner_name };
+}
 
 export const BUILDING_NAMES: BuildingName[] = BUILDING_CONFIGS.map((b) => b.name);
 export const PLAYER_BUILDING_OPTIONS: PlayerBuildingOption[] = [...BUILDING_NAMES, "Others"];

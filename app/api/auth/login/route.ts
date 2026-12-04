@@ -40,8 +40,12 @@ export async function POST(request: Request) {
 
     if (role === "bidder") {
       const buildings = getBuildingCredentialsList();
+      const normalizedPass = password.replace(/[\s-]+/g, "");
       const matched = buildings.find(
-        (b) => (b.teamId === username || b.username === username) && b.password === password
+        (b) =>
+          (b.teamId === username || b.username === username) &&
+          (b.password === password ||
+            b.password.replace(/[\s-]+/g, "") === normalizedPass)
       );
       if (!matched) {
         return NextResponse.json({ error: "Invalid Building credentials." }, { status: 401 });

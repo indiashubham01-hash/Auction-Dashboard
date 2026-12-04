@@ -21,6 +21,7 @@ import {
   formatLotNumber,
   formatPoints,
   formatRoleLabel,
+  getBuildingLeadership,
 } from "@/lib/bidding-engine";
 
 function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
@@ -141,7 +142,9 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
         )}
         {!authReady ? (
           <div className="rounded-xl border border-[#c99031]/50 bg-[#120d22] p-8 text-center text-sm text-[#cab6a6]">
-            Verifying Building Bidder session...
+            {lockedConfig
+              ? `Verifying ${lockedConfig.name} session · Captain: ${lockedConfig.captain_name} · Owner: ${lockedConfig.owner_name}...`
+              : "Verifying Building Bidder session..."}
           </div>
         ) : !isAuthorizedForView || !myTeam ? (
           <div className="mx-auto max-w-md pt-4">
@@ -163,6 +166,11 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                   >
                     {lockedConfig ? `${lockedConfig.name} Login` : "Building Bidder Login"}
                   </h1>
+                  {lockedConfig && (
+                    <p className="m-0 mt-0.5 text-xs font-semibold text-[#a5f3fc]">
+                      Captain: {lockedConfig.captain_name} · Owner: {lockedConfig.owner_name}
+                    </p>
+                  )}
                   <p className="m-0 text-xs text-[#cab6a6]">
                     Enter your assigned building passcode to access live +100 bidding and your team roster.
                   </p>
@@ -257,6 +265,14 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                   >
                     {myTeam.name}
                   </h1>
+                  {(() => {
+                    const lead = getBuildingLeadership(myTeam.id);
+                    return lead ? (
+                      <p className="m-0 mt-0.5 text-xs font-semibold text-[#f6ce6c]">
+                        Captain: {lead.captain} · Owner: {lead.owner}
+                      </p>
+                    ) : null;
+                  })()}
                 </div>
               </div>
 
@@ -581,6 +597,14 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                             <p className="m-0 truncate text-sm font-bold text-[#f6f1e2]">
                               {t.name} {isMe && "(You)"}
                             </p>
+                            {(() => {
+                              const lead = getBuildingLeadership(t.id);
+                              return lead ? (
+                                <p className="m-0 truncate text-[10px] text-[#f6ce6c]/90">
+                                  C: {lead.captain} · O: {lead.owner}
+                                </p>
+                              ) : null;
+                            })()}
                             <p className="m-0 tabular-nums text-[11px] text-[#cab6a6]">
                               {formatPoints(t.remaining_purse)} Pts · {t.players_bought}/{t.max_squad_size} · Max{" "}
                               {formatPoints(t.max_possible_bid)}
