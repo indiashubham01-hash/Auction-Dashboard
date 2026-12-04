@@ -126,7 +126,8 @@ function getDb(): DatabaseSync {
       ON CONFLICT(id) DO UPDATE SET
         slug = excluded.slug,
         name = excluded.name,
-        short_code = excluded.short_code
+        short_code = excluded.short_code,
+        crest_url = excluded.crest_url
     `);
 
     for (const cfg of BUILDING_CONFIGS) {

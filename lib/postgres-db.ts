@@ -221,7 +221,8 @@ export async function ensurePostgresSchema(): Promise<void> {
             ON CONFLICT (id) DO UPDATE SET
               slug = EXCLUDED.slug,
               name = EXCLUDED.name,
-              short_code = EXCLUDED.short_code`,
+              short_code = EXCLUDED.short_code,
+              crest_url = EXCLUDED.crest_url`,
             [
               cfg.id,
               cfg.slug,
