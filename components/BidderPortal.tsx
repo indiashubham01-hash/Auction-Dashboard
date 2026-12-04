@@ -18,6 +18,7 @@ import { AuctionProvider, useAuction } from "@/lib/auction-store";
 import {
   BUILDING_CONFIGS,
   evaluateBidEligibility,
+  findBuildingConfig,
   formatLotNumber,
   formatPoints,
   formatRoleLabel,
@@ -28,8 +29,9 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
   const { snapshot, connected, user, authReady, login, logout, placeBid } = useAuction();
 
   const lockedConfig = lockedTeamSlug
-    ? BUILDING_CONFIGS.find((b) => b.slug === lockedTeamSlug) ?? null
+    ? findBuildingConfig(lockedTeamSlug)
     : null;
+  const lockedTeamId = lockedConfig?.id ?? lockedTeamSlug;
 
   const [selectedSlug, setSelectedSlug] = useState(lockedTeamSlug || "");
   const [password, setPassword] = useState("");
@@ -74,7 +76,7 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
   // When using a dedicated building URL (/bidder/<slug>), enforce session belongs to that building
   const isAuthorizedForView =
     user?.role === "bidder" &&
-    (!lockedTeamSlug || user.teamId === lockedTeamSlug);
+    (!lockedTeamId || user.teamId === lockedTeamId);
 
   const myTeam = isAuthorizedForView
     ? teams.find((t) => t.id === user.teamId) ?? null
@@ -177,10 +179,11 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                 </div>
               </div>
 
-              {user?.role === "bidder" && lockedTeamSlug && user.teamId !== lockedTeamSlug && (
+              {user?.role === "bidder" && lockedTeamId && user.teamId !== lockedTeamId && (
                 <div className="mb-4 rounded-lg border border-[#fbbf24]/60 bg-[#362409] px-3 py-2 text-xs text-[#fde68a]">
-                  Currently signed in as <strong>{user.teamName}</strong>. Enter the passcode for{" "}
-                  <strong>{lockedConfig?.name}</strong> below to switch.
+                  Currently signed in as{" "}
+                  <strong>{(user.teamId && findBuildingConfig(user.teamId)?.name) || user.teamName}</strong>. Enter
+                  the passcode for <strong>{lockedConfig?.name}</strong> below to switch.
                 </div>
               )}
 

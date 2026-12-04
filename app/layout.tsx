@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "MLV Tournament Cricket Auction · MLV PG Service & Mess",
   description:
-    "Real-time Velvet Podium cricket player auction platform for Parmeshwar Niwas, Shiv Niwas, Ganesh Niwas, New Building, and Mess Building.",
+    "Real-time Velvet Podium cricket player auction platform for Parmeshwar Niwas, Shiv Niwas, Ganesh Niwas, Kartikeya Niwas, and Shankar Niwas.",
 };
 
 export default function RootLayout({

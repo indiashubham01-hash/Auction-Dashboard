@@ -30,8 +30,8 @@ export function getBuildingCredentialsList(): PortalCredentialInfo[] {
     "parmeshwar-niwas": process.env.BIDDER_PASS_PARMESHWAR || "9123148715",
     "shiv-niwas": process.env.BIDDER_PASS_SHIV || "9304286013",
     "ganesh-niwas": process.env.BIDDER_PASS_GANESH || "9110020688",
-    "new-building": process.env.BIDDER_PASS_NEW || "9006663920",
-    "mess-building": process.env.BIDDER_PASS_MESS || "8789065405",
+    "new-building": process.env.BIDDER_PASS_KARTIKEYA || process.env.BIDDER_PASS_NEW || "9006663920",
+    "mess-building": process.env.BIDDER_PASS_SHANKAR || process.env.BIDDER_PASS_MESS || "8789065405",
   };
   return BUILDING_CONFIGS.map((b) => ({
     role: "bidder",

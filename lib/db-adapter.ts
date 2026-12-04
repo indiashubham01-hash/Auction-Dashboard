@@ -17,8 +17,10 @@ import {
   BASE_PRICE,
   BUILDING_CONFIGS,
   getMaxPossibleBid,
+  normalizeLegacyBuildingName,
   normalizePhone,
   PLAYER_BUILDING_OPTIONS,
+  resolveBuildingOption,
 } from "./bidding-engine";
 import {
   deletePlayerPhotoBlob,
@@ -163,7 +165,7 @@ async function getSupabaseSnapshot(
     lot_number: Number(r.lot_number),
     full_name: r.full_name,
     photo_url: safePublicPhotoRef(String(r.id), String(r.photo_url || ""), String(r.updated_at || "")),
-    building: r.building,
+    building: resolveBuildingOption(String(r.building || "")),
     ...(scope === "admin" ? { room_number: r.room_number, phone_number: r.phone_number } : {}),
     role: r.role,
     batting_style: r.batting_style,
@@ -315,7 +317,8 @@ export async function registerPlayer(
   if (!input.photo_data_url?.startsWith("data:image/")) {
     throw new Error("Profile photo upload is mandatory.");
   }
-  if (!PLAYER_BUILDING_OPTIONS.includes(input.building)) {
+  const resolvedBuilding = normalizeLegacyBuildingName(String(input.building || "")) as PlayerBuildingOption;
+  if (!PLAYER_BUILDING_OPTIONS.includes(resolvedBuilding)) {
     throw new Error("Please select a Hostel / Building option.");
   }
   if (!roomNumber) throw new Error("Room number is required.");
@@ -347,7 +350,7 @@ export async function registerPlayer(
     .insert({
       full_name: fullName,
       photo_url: photoUrl,
-      building: input.building,
+      building: resolvedBuilding,
       room_number: roomNumber,
       phone_number: input.phone_number.trim(),
       phone_normalized: phoneNorm,
@@ -411,10 +414,11 @@ export async function adminUpdatePlayer(
   if (patch.batting_style) updateBody.batting_style = patch.batting_style;
   if (patch.bowling_style) updateBody.bowling_style = patch.bowling_style;
   if (patch.building) {
-    if (!PLAYER_BUILDING_OPTIONS.includes(patch.building)) {
+    const resolvedBuilding = normalizeLegacyBuildingName(String(patch.building)) as PlayerBuildingOption;
+    if (!PLAYER_BUILDING_OPTIONS.includes(resolvedBuilding)) {
       throw new Error("Please select a valid Hostel / Building option.");
     }
-    updateBody.building = patch.building;
+    updateBody.building = resolvedBuilding;
   }
   if (patch.room_number) updateBody.room_number = patch.room_number.trim();
   if (patch.bio !== undefined) updateBody.bio = patch.bio.trim().slice(0, 140);
@@ -994,7 +998,7 @@ export async function importFullBackup(backup: PortableAuctionBackup): Promise<{
         ...(hasValidUuid ? { id: String(p.id) } : {}),
         full_name: p.full_name.trim(),
         photo_url: photoUrl,
-        building: PLAYER_BUILDING_OPTIONS.includes(p.building) ? p.building : "Others",
+        building: resolveBuildingOption(String(p.building || "")),
         room_number: p.room_number || "-",
         phone_number: p.phone_number || norm,
         phone_normalized: norm,

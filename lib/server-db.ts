@@ -24,8 +24,10 @@ import {
   BUILDING_CONFIGS,
   getMaxPossibleBid,
   getNextBidAmount,
+  normalizeLegacyBuildingName,
   normalizePhone,
   PLAYER_BUILDING_OPTIONS,
+  resolveBuildingOption,
   STARTING_PURSE,
 } from "./bidding-engine";
 import { emitAuctionUpdate } from "./sse-bus";
@@ -117,10 +119,14 @@ function getDb(): DatabaseSync {
 
     const now = new Date().toISOString();
     const insertTeam = db.prepare(`
-      INSERT OR IGNORE INTO teams (
+      INSERT INTO teams (
         id, slug, name, short_code, badge_color, crest_url,
         total_purse, remaining_purse, min_squad_size, max_squad_size, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 11, 15, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        slug = excluded.slug,
+        name = excluded.name,
+        short_code = excluded.short_code
     `);
 
     for (const cfg of BUILDING_CONFIGS) {
@@ -155,6 +161,15 @@ function getDb(): DatabaseSync {
         ?
       )
     `).run(now);
+
+    db.exec(`
+      UPDATE players SET building = CASE building
+        WHEN 'New Building' THEN 'Kartikeya Niwas'
+        WHEN 'Mess Building' THEN 'Shankar Niwas'
+        ELSE building
+      END
+      WHERE building IN ('New Building', 'Mess Building');
+    `);
 
     globalThis.__mlvSqliteDb = db;
   }
@@ -221,7 +236,7 @@ function mapPlayerRow(row: Record<string, unknown>, includePrivate: boolean): Pl
     lot_number: Number(row.lot_number),
     full_name: String(row.full_name),
     photo_url: String(row.photo_url),
-    building: String(row.building) as PlayerBuildingOption,
+    building: resolveBuildingOption(String(row.building || "")),
     role: String(row.role) as PlayerRole,
     batting_style: String(row.batting_style) as BattingStyle,
     bowling_style: String(row.bowling_style) as BowlingStyle,
@@ -369,7 +384,8 @@ export function registerPlayer(
   if (!input.photo_data_url || !input.photo_data_url.startsWith("data:image/")) {
     throw new Error("Profile photo upload is mandatory.");
   }
-  if (!PLAYER_BUILDING_OPTIONS.includes(input.building)) {
+  const resolvedBuilding = normalizeLegacyBuildingName(String(input.building || "")) as PlayerBuildingOption;
+  if (!PLAYER_BUILDING_OPTIONS.includes(resolvedBuilding)) {
     throw new Error("Please select your Hostel / Building option.");
   }
   if (!roomNumber) {
@@ -417,7 +433,7 @@ export function registerPlayer(
       lotRow.next_lot,
       fullName,
       savedPhotoUrl,
-      input.building,
+      resolvedBuilding,
       roomNumber,
       input.phone_number.trim(),
       phoneNormalized,
@@ -481,6 +497,13 @@ export function adminUpdatePlayer(
         ? persistPhotoDataUrl(patch.photo_data_url)
         : String(existing.photo_url);
 
+    const resolvedPatchBuilding = patch.building
+      ? (normalizeLegacyBuildingName(String(patch.building)) as PlayerBuildingOption)
+      : undefined;
+    if (resolvedPatchBuilding && !PLAYER_BUILDING_OPTIONS.includes(resolvedPatchBuilding)) {
+      throw new Error("Please select a valid Hostel / Building option.");
+    }
+
     const now = new Date().toISOString();
     db.prepare(`
       UPDATE players SET
@@ -493,7 +516,7 @@ export function adminUpdatePlayer(
       patch.role || String(existing.role),
       patch.batting_style || String(existing.batting_style),
       patch.bowling_style || String(existing.bowling_style),
-      patch.building || String(existing.building),
+      resolvedPatchBuilding || resolveBuildingOption(String(existing.building || "")),
       patch.room_number?.trim() || String(existing.room_number),
       nextPhone,
       nextNorm,
@@ -974,9 +997,7 @@ export function importBackupRecords(backup: PortableAuctionBackup): {
         ? persistPhotoDataUrl(rawPhoto)
         : rawPhoto;
 
-      const building: PlayerBuildingOption = PLAYER_BUILDING_OPTIONS.includes(p.building)
-        ? p.building
-        : "Others";
+      const building: PlayerBuildingOption = resolveBuildingOption(String(p.building || ""));
       const teamId =
         p.winning_team_id && validTeamIds.has(String(p.winning_team_id))
           ? String(p.winning_team_id)

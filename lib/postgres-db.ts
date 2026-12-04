@@ -21,8 +21,10 @@ import {
   BUILDING_CONFIGS,
   getMaxPossibleBid,
   getNextBidAmount,
+  normalizeLegacyBuildingName,
   normalizePhone,
   PLAYER_BUILDING_OPTIONS,
+  resolveBuildingOption,
   STARTING_PURSE,
 } from "./bidding-engine";
 import {
@@ -216,7 +218,10 @@ export async function ensurePostgresSchema(): Promise<void> {
               id, slug, name, short_code, badge_color, crest_url,
               total_purse, remaining_purse, min_squad_size, max_squad_size
             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $7, 11, 15)
-            ON CONFLICT (id) DO NOTHING`,
+            ON CONFLICT (id) DO UPDATE SET
+              slug = EXCLUDED.slug,
+              name = EXCLUDED.name,
+              short_code = EXCLUDED.short_code`,
             [
               cfg.id,
               cfg.slug,
@@ -228,6 +233,15 @@ export async function ensurePostgresSchema(): Promise<void> {
             ]
           );
         }
+
+        await client.query(`
+          UPDATE players SET building = CASE building
+            WHEN 'New Building' THEN 'Kartikeya Niwas'
+            WHEN 'Mess Building' THEN 'Shankar Niwas'
+            ELSE building
+          END
+          WHERE building IN ('New Building', 'Mess Building');
+        `);
 
         await client.query(
           `INSERT INTO auction_sessions (id, title, organizer, state, registrations_open)
@@ -289,7 +303,7 @@ function mapPlayerRow(row: Record<string, unknown>, includePrivate: boolean): Pl
     lot_number: Number(row.lot_number),
     full_name: String(row.full_name),
     photo_url: safePhotoUrl,
-    building: String(row.building) as PlayerBuildingOption,
+    building: resolveBuildingOption(String(row.building || "")),
     role: String(row.role) as PlayerRole,
     batting_style: String(row.batting_style) as BattingStyle,
     bowling_style: String(row.bowling_style) as BowlingStyle,
@@ -489,7 +503,8 @@ export async function registerPlayer(
   if (!input.photo_data_url?.startsWith("data:image/")) {
     throw new Error("Profile photo upload is mandatory.");
   }
-  if (!PLAYER_BUILDING_OPTIONS.includes(input.building)) {
+  const resolvedBuilding = normalizeLegacyBuildingName(String(input.building || "")) as PlayerBuildingOption;
+  if (!PLAYER_BUILDING_OPTIONS.includes(resolvedBuilding)) {
     throw new Error("Please select your Hostel / Building option.");
   }
   if (!roomNumber) throw new Error("Room number is required.");
@@ -538,7 +553,7 @@ export async function registerPlayer(
           playerId,
           fullName,
           persistedPhotoUrl,
-          input.building,
+          resolvedBuilding,
           roomNumber,
           input.phone_number.trim(),
           phoneNormalized,
@@ -613,7 +628,10 @@ export async function adminUpdatePlayer(
         throw new Error("Another player already uses this phone number.");
       }
 
-      if (patch.building && !PLAYER_BUILDING_OPTIONS.includes(patch.building)) {
+      const resolvedPatchBuilding = patch.building
+        ? (normalizeLegacyBuildingName(String(patch.building)) as PlayerBuildingOption)
+        : undefined;
+      if (resolvedPatchBuilding && !PLAYER_BUILDING_OPTIONS.includes(resolvedPatchBuilding)) {
         throw new Error("Please select a valid Hostel / Building option.");
       }
 
@@ -643,7 +661,7 @@ export async function adminUpdatePlayer(
           patch.role || String(existing.role),
           patch.batting_style || String(existing.batting_style),
           patch.bowling_style || String(existing.bowling_style),
-          patch.building || String(existing.building),
+          resolvedPatchBuilding || resolveBuildingOption(String(existing.building || "")),
           patch.room_number?.trim() || String(existing.room_number),
           nextPhone,
           nextNorm,
@@ -1137,7 +1155,7 @@ export async function exportPortableBackup(): Promise<PortableAuctionBackup> {
     lot_number: Number(r.lot_number),
     full_name: String(r.full_name),
     photo_url: String(r.photo_url),
-    building: String(r.building) as PlayerBuildingOption,
+    building: resolveBuildingOption(String(r.building || "")),
     room_number: String(r.room_number || ""),
     phone_number: String(r.phone_number || ""),
     role: String(r.role) as PlayerRole,
@@ -1248,9 +1266,7 @@ export async function importPortableBackup(backup: PortableAuctionBackup): Promi
             )
           : p.lot_number;
 
-      const building: PlayerBuildingOption = PLAYER_BUILDING_OPTIONS.includes(p.building)
-        ? p.building
-        : "Others";
+      const building: PlayerBuildingOption = resolveBuildingOption(String(p.building || ""));
 
       await client.query(
         `INSERT INTO players (

@@ -56,9 +56,9 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
   },
   {
     id: "new-building",
-    slug: "new-building",
-    name: "New Building",
-    short_code: "NB",
+    slug: "kartikeya-niwas",
+    name: "Kartikeya Niwas",
+    short_code: "KN",
     badge_color: "#0f766e",
     crest_url: "/assets/plates/team-crest-4.png",
     captain_name: "Raghvendra Pratap Singh",
@@ -66,9 +66,9 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
   },
   {
     id: "mess-building",
-    slug: "mess-building",
-    name: "Mess Building",
-    short_code: "MB",
+    slug: "shankar-niwas",
+    name: "Shankar Niwas",
+    short_code: "SH",
     badge_color: "#b45309",
     crest_url: "/assets/plates/team-crest-5.png",
     captain_name: "Aditya Sinha",
@@ -76,19 +76,50 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
   },
 ];
 
+const LEGACY_BUILDING_NAMES: Record<string, BuildingName> = {
+  "New Building": "Kartikeya Niwas",
+  "Mess Building": "Shankar Niwas",
+};
+
+const LEGACY_BUILDING_SLUGS: Record<string, string> = {
+  "new-building": "kartikeya-niwas",
+  "mess-building": "shankar-niwas",
+};
+
+export function findBuildingConfig(idOrSlug: string) {
+  const normalizedSlug = LEGACY_BUILDING_SLUGS[idOrSlug] ?? idOrSlug;
+  return (
+    BUILDING_CONFIGS.find(
+      (b) =>
+        b.id === idOrSlug ||
+        b.slug === idOrSlug ||
+        b.slug === normalizedSlug
+    ) ?? null
+  );
+}
+
 export function getBuildingLeadership(teamIdOrSlug: string): {
   captain: string;
   owner: string;
 } | null {
-  const match = BUILDING_CONFIGS.find(
-    (b) => b.id === teamIdOrSlug || b.slug === teamIdOrSlug
-  );
+  const match = findBuildingConfig(teamIdOrSlug);
   if (!match) return null;
   return { captain: match.captain_name, owner: match.owner_name };
 }
 
 export const BUILDING_NAMES: BuildingName[] = BUILDING_CONFIGS.map((b) => b.name);
 export const PLAYER_BUILDING_OPTIONS: PlayerBuildingOption[] = [...BUILDING_NAMES, "Others"];
+
+export function normalizeLegacyBuildingName(raw: string): string {
+  return LEGACY_BUILDING_NAMES[raw] ?? raw;
+}
+
+export function resolveBuildingOption(raw: string): PlayerBuildingOption {
+  const mapped = normalizeLegacyBuildingName(raw);
+  return PLAYER_BUILDING_OPTIONS.includes(mapped as PlayerBuildingOption)
+    ? (mapped as PlayerBuildingOption)
+    : "Others";
+}
 export const PLAYER_ROLES: PlayerRole[] = ["BATSMAN", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"];
 export const BATTING_STYLES: BattingStyle[] = ["Right-hand", "Left-hand"];
 export const BOWLING_STYLES: BowlingStyle[] = ["Fast", "Medium", "Spin", "None"];

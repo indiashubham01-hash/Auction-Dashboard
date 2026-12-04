@@ -224,7 +224,7 @@ function LiveStageInner() {
             <Users className="h-4 w-4 text-[#f6ce6c]" />
             <span>
               <strong className="text-[#f6f1e2]">5 Participating Buildings:</strong>{" "}
-              Parmeshwar Niwas · Shiv Niwas · Ganesh Niwas · New Building · Mess Building
+              Parmeshwar Niwas · Shiv Niwas · Ganesh Niwas · Kartikeya Niwas · Shankar Niwas
             </span>
           </div>
           <Link

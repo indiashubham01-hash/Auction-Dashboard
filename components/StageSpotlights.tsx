@@ -19,8 +19,8 @@ const BRIGHT_TEAM_RGB: Record<string, string> = {
   "#2563eb": "96, 165, 250", // Parmeshwar Niwas (royal sky-blue glow)
   "#0891b2": "34, 211, 238", // Shiv Niwas (electric cyan glow)
   "#b91c1c": "251, 113, 133", // Ganesh Niwas (crimson-rose glow)
-  "#0f766e": "45, 212, 191", // New Building (emerald-teal glow)
-  "#b45309": "251, 191, 36", // Mess Building (amber-gold glow)
+  "#0f766e": "45, 212, 191", // Kartikeya Niwas (emerald-teal glow)
+  "#b45309": "251, 191, 36", // Shankar Niwas (amber-gold glow)
 };
 
 function resolveAccentRgb(hex?: string | null): string {

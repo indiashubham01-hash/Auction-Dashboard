@@ -8,8 +8,8 @@ export type BuildingName =
   | "Parmeshwar Niwas"
   | "Shiv Niwas"
   | "Ganesh Niwas"
-  | "New Building"
-  | "Mess Building";
+  | "Kartikeya Niwas"
+  | "Shankar Niwas";
 
 export type PlayerBuildingOption = BuildingName | "Others";
 
