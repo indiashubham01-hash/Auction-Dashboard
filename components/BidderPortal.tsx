@@ -23,6 +23,8 @@ import {
   formatPoints,
   formatRoleLabel,
   getBuildingLeadership,
+  getRetainedRoleBadge,
+  isRetainedPlayer,
 } from "@/lib/bidding-engine";
 
 function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
@@ -514,29 +516,38 @@ function BidderConsoleInner({ lockedTeamSlug }: { lockedTeamSlug?: string }) {
                     </p>
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2">
-                      {mySquad.map((player) => (
-                        <div
-                          key={player.id}
-                          className="flex items-center gap-3 rounded-xl border border-[#c99031]/40 bg-[#150f29] p-3"
-                        >
-                          <img
-                            src={player.photo_url}
-                            alt={player.full_name}
-                            className="h-12 w-12 shrink-0 rounded-full border border-[#f6ce6c] object-cover"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="m-0 truncate text-sm font-bold text-[#f6f1e2]">
-                              {player.full_name}
-                            </p>
-                            <p className="m-0 text-xs text-[#cab6a6]">
-                              {formatRoleLabel(player.role)} · {player.batting_style} Bat
-                            </p>
+                      {mySquad.map((player) => {
+                        const retainBadge = getRetainedRoleBadge(player, myTeam.id);
+                        return (
+                          <div
+                            key={player.id}
+                            className="flex items-center gap-3 rounded-xl border border-[#c99031]/40 bg-[#150f29] p-3"
+                          >
+                            <img
+                              src={player.photo_url}
+                              alt={player.full_name}
+                              className="h-12 w-12 shrink-0 rounded-full border border-[#f6ce6c] object-cover"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="m-0 truncate text-sm font-bold text-[#f6f1e2]">
+                                {player.full_name}
+                              </p>
+                              <p className="m-0 text-xs text-[#cab6a6]">
+                                {formatRoleLabel(player.role)} · {player.batting_style} Bat
+                              </p>
+                            </div>
+                            <span
+                              className={`tabular-nums rounded border px-2.5 py-1 text-xs font-bold ${
+                                isRetainedPlayer(player)
+                                  ? "border-[#f6ce6c]/60 bg-[#2b1f06] text-[#f6ce6c]"
+                                  : "border-[#67e8f9]/50 bg-[#0c3140] text-[#a5f3fc]"
+                              }`}
+                            >
+                              {retainBadge ?? formatPoints(player.final_price ?? 0)}
+                            </span>
                           </div>
-                          <span className="tabular-nums rounded border border-[#67e8f9]/50 bg-[#0c3140] px-2.5 py-1 text-xs font-bold text-[#a5f3fc]">
-                            {formatPoints(player.final_price ?? 0)}
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

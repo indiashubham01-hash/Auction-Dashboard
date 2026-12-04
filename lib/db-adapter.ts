@@ -751,6 +751,7 @@ export async function resetAuction(mode: "soft" | "full"): Promise<void> {
   if (mode === "full") {
     await sb.from("players").delete().neq("id", "00000000-0000-0000-0000-000000000000");
   } else {
+    const resetTs = new Date().toISOString();
     await sb
       .from("players")
       .update({
@@ -758,9 +759,20 @@ export async function resetAuction(mode: "soft" | "full"): Promise<void> {
         final_price: null,
         winning_team_id: null,
         round_number: 1,
-        updated_at: new Date().toISOString(),
+        updated_at: resetTs,
       })
-      .in("status", ["SOLD", "UNSOLD", "UNDER_HAMMER"]);
+      .in("status", ["UNSOLD", "UNDER_HAMMER"]);
+    await sb
+      .from("players")
+      .update({
+        status: "VERIFIED",
+        final_price: null,
+        winning_team_id: null,
+        round_number: 1,
+        updated_at: resetTs,
+      })
+      .eq("status", "SOLD")
+      .gt("final_price", 0);
   }
   emitAuctionUpdate("auction_reset");
 }

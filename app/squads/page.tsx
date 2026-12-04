@@ -9,6 +9,8 @@ import {
   formatPoints,
   formatRoleLabel,
   getBuildingLeadership,
+  getRetainedRoleBadge,
+  isRetainedPlayer,
 } from "@/lib/bidding-engine";
 import {
   exportBuildingRosterCsv,
@@ -28,13 +30,15 @@ function SquadsDashboardInner() {
   const session = snapshot?.session;
 
   const soldPlayers = players.filter((p) => p.status === "SOLD");
+  const retainedPlayers = soldPlayers.filter((p) => isRetainedPlayer(p));
+  const auctionSoldPlayers = soldPlayers.filter((p) => !isRetainedPlayer(p));
   const remainingPool = players.filter((p) => p.status === "VERIFIED" || p.status === "UNDER_HAMMER");
   const unsoldPool = players.filter((p) => p.status === "UNSOLD");
 
   const totalSpent = teams.reduce((sum, t) => sum + (t.total_purse - t.remaining_purse), 0);
   const topPlayer =
-    soldPlayers.length > 0
-      ? soldPlayers.reduce((best, cur) =>
+    auctionSoldPlayers.length > 0
+      ? auctionSoldPlayers.reduce((best, cur) =>
           (cur.final_price ?? 0) > (best.final_price ?? 0) ? cur : best
         )
       : null;
@@ -154,8 +158,11 @@ function SquadsDashboardInner() {
               className="m-0 mt-2 tabular-nums text-4xl font-bold text-[#67e8f9]"
               style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
             >
-              {soldPlayers.length}{" "}
-              <span className="text-lg font-medium text-[#cab6a6]">Sold / {remainingPool.length} Ready</span>
+              {auctionSoldPlayers.length}{" "}
+              <span className="text-lg font-medium text-[#cab6a6]">
+                Sold{retainedPlayers.length > 0 ? ` · ${retainedPlayers.length} Retained` : ""} /{" "}
+                {remainingPool.length} Ready
+              </span>
             </p>
           </div>
 
@@ -324,10 +331,14 @@ function SquadsDashboardInner() {
                         </p>
                       </div>
                       <span
-                        className="tabular-nums rounded-lg border border-[#f6ce6c]/60 bg-[#2a1f07] px-3 py-1.5 text-sm font-bold text-[#f6ce6c]"
+                        className={`tabular-nums rounded-lg border px-3 py-1.5 text-sm font-bold ${
+                          isRetainedPlayer(p)
+                            ? "border-[#67e8f9]/60 bg-[#0b2f3d] text-[#a5f3fc]"
+                            : "border-[#f6ce6c]/60 bg-[#2a1f07] text-[#f6ce6c]"
+                        }`}
                         style={{ fontFamily: "'Barlow Condensed', sans-serif" }}
                       >
-                        {formatPoints(p.final_price ?? 0)} PTS
+                        {getRetainedRoleBadge(p, activeTeam.id) ?? `${formatPoints(p.final_price ?? 0)} PTS`}
                       </span>
                     </div>
                   ))}

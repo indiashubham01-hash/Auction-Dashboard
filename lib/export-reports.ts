@@ -7,6 +7,8 @@ import {
   formatPoints,
   formatRoleLabel,
   getBuildingLeadership,
+  getRetainedRoleBadge,
+  isRetainedPlayer,
 } from "./bidding-engine";
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -41,7 +43,7 @@ function mapPlayerExportRow(
     "Batting Style": p.batting_style,
     "Bowling Style": p.bowling_style,
     "Home Building": p.building,
-    Status: p.status,
+    Status: isRetainedPlayer(p) ? "RETAINED" : p.status,
     "Bought By": wonTeam,
     "Final Price (Pts)": p.final_price ?? 0,
     Bio: p.bio || "—",
@@ -76,7 +78,7 @@ export function exportBuildingRosterCsv(
     p.batting_style,
     p.bowling_style,
     p.building,
-    p.final_price ?? 0,
+    getRetainedRoleBadge(p, team.id) ?? (p.final_price ?? 0),
     ...(includePrivate ? [p.room_number || "", p.phone_number || ""] : []),
   ]);
 
@@ -166,7 +168,7 @@ export function exportBuildingRosterPdf(
           p.full_name,
           formatRoleLabel(p.role),
           `${p.batting_style} / ${p.bowling_style}`,
-          formatPoints(p.final_price ?? 0),
+          getRetainedRoleBadge(p, team.id) ?? formatPoints(p.final_price ?? 0),
           ...(includePrivate ? [`${p.room_number || ""} · ${p.phone_number || ""}`] : []),
         ])
       : [["—", "No players purchased yet", "—", "—", "0"]];
@@ -305,9 +307,13 @@ export function exportFullReportPdf(snapshot: AuctionSnapshot, includePrivate = 
             p.full_name,
             formatRoleLabel(p.role),
             p.building,
-            p.status,
+            isRetainedPlayer(p) ? "RETAINED" : p.status,
             p.winning_team_id ? teamMap.get(p.winning_team_id)?.name ?? "—" : "—",
-            p.final_price ? formatPoints(p.final_price) : "—",
+            isRetainedPlayer(p)
+              ? getRetainedRoleBadge(p, p.winning_team_id) ?? "Retained (0 Pts)"
+              : p.final_price
+              ? formatPoints(p.final_price)
+              : "—",
             ...(includePrivate ? [`${p.phone_number || ""} (${p.room_number || ""})`] : []),
           ])
         : [["—", "No players registered in database yet", "—", "—", "—", "—", "—"]],

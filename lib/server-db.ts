@@ -852,7 +852,8 @@ export function resetAuction(mode: "soft" | "full"): void {
       db.prepare(`
         UPDATE players
         SET status = 'VERIFIED', final_price = NULL, winning_team_id = NULL, round_number = 1, updated_at = ?
-        WHERE status IN ('SOLD', 'UNSOLD', 'UNDER_HAMMER')
+        WHERE status IN ('UNSOLD', 'UNDER_HAMMER')
+           OR (status = 'SOLD' AND COALESCE(final_price, 0) > 0)
       `).run(now);
     }
   });

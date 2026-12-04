@@ -61,7 +61,7 @@ export const BUILDING_CONFIGS: ReadonlyArray<{
     short_code: "KN",
     badge_color: "#0f766e",
     crest_url: "/assets/plates/team-crest-4.png?v=2",
-    captain_name: "Raghvendra Pratap Singh",
+    captain_name: "Samim SK",
     owner_name: "Yuvraj Singh",
   },
   {
@@ -105,6 +105,39 @@ export function getBuildingLeadership(teamIdOrSlug: string): {
   const match = findBuildingConfig(teamIdOrSlug);
   if (!match) return null;
   return { captain: match.captain_name, owner: match.owner_name };
+}
+
+export function isRetainedPlayer(player: {
+  status: string;
+  final_price: number | null;
+  winning_team_id: string | null;
+}): boolean {
+  return player.status === "SOLD" && Boolean(player.winning_team_id) && (player.final_price ?? 0) === 0;
+}
+
+export function getRetainedRoleBadge(
+  player: {
+    full_name: string;
+    status: string;
+    final_price: number | null;
+    winning_team_id: string | null;
+  },
+  teamId?: string | null
+): string | null {
+  if (!isRetainedPlayer(player)) return null;
+  const cfg = findBuildingConfig(teamId || player.winning_team_id || "");
+  if (!cfg) return "Retained";
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+  const pNorm = norm(player.full_name);
+  const capNorm = norm(cfg.captain_name);
+  const ownNorm = norm(cfg.owner_name);
+  if (pNorm === capNorm || pNorm.startsWith(capNorm) || capNorm.startsWith(pNorm)) {
+    return "Captain · Retained";
+  }
+  if (pNorm === ownNorm || pNorm.startsWith(ownNorm) || ownNorm.startsWith(pNorm)) {
+    return "Owner · Retained";
+  }
+  return "Retained";
 }
 
 export const BUILDING_NAMES: BuildingName[] = BUILDING_CONFIGS.map((b) => b.name);

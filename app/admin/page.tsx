@@ -48,6 +48,8 @@ import {
   formatPoints,
   formatRoleLabel,
   getBuildingLeadership,
+  getRetainedRoleBadge,
+  isRetainedPlayer,
   PLAYER_BUILDING_OPTIONS,
   PLAYER_ROLES,
 } from "@/lib/bidding-engine";
@@ -509,7 +511,8 @@ function AdminConsoleInner() {
                   Full verification &amp; privacy view ({players.length} total DB records ·{" "}
                   {pendingPlayers.length} pending review ·{" "}
                   {players.filter((p) => p.status === "VERIFIED").length} verified ·{" "}
-                  {players.filter((p) => p.status === "SOLD").length} sold)
+                  {players.filter((p) => isRetainedPlayer(p)).length} retained ·{" "}
+                  {players.filter((p) => p.status === "SOLD" && !isRetainedPlayer(p)).length} sold)
                 </p>
               </div>
 
@@ -1082,11 +1085,13 @@ function AdminConsoleInner() {
                                       : "border-white/20 bg-white/5 text-[#cab6a6]"
                                   }`}
                                 >
-                                  {p.status}
+                                  {isRetainedPlayer(p) ? "RETAINED" : p.status}
                                 </span>
-                                {wonTeam && p.final_price && (
+                                {wonTeam && p.final_price !== null && (
                                   <p className="m-0 mt-1 tabular-nums text-[11px] text-[#67e8f9]">
-                                    {wonTeam.name} · {formatPoints(p.final_price)} Pts
+                                    {wonTeam.name} ·{" "}
+                                    {getRetainedRoleBadge(p, wonTeam.id) ??
+                                      `${formatPoints(p.final_price)} Pts`}
                                   </p>
                                 )}
                               </td>
@@ -1330,8 +1335,15 @@ function AdminConsoleInner() {
                               </p>
                             </div>
                             <div className="flex flex-col items-end gap-1.5">
-                              <span className="tabular-nums rounded border border-[#f6ce6c]/50 bg-[#2b1f06] px-2.5 py-1 text-xs font-bold text-[#f6ce6c]">
-                                {formatPoints(p.final_price ?? 0)}
+                              <span
+                                className={`tabular-nums rounded border px-2.5 py-1 text-xs font-bold ${
+                                  isRetainedPlayer(p)
+                                    ? "border-[#67e8f9]/55 bg-[#0b2f3d] text-[#a5f3fc]"
+                                    : "border-[#f6ce6c]/50 bg-[#2b1f06] text-[#f6ce6c]"
+                                }`}
+                              >
+                                {getRetainedRoleBadge(p, monitoredTeam.id) ??
+                                  formatPoints(p.final_price ?? 0)}
                               </span>
                               <button
                                 type="button"
@@ -1789,7 +1801,7 @@ function AdminConsoleInner() {
               >
                 <p className="m-0 font-bold uppercase">Soft Reset Auction</p>
                 <p className="m-0 mt-1 opacity-85">
-                  Restores all 5 purses to 10,000, clears bids &amp; squads, keeps registered players.
+                  Restores purses to 10,000, clears auction bids &amp; purchases, keeps retained &amp; verified players.
                 </p>
               </button>
               <button

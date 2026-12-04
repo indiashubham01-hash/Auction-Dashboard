@@ -1034,7 +1034,8 @@ export async function resetAuction(mode: "soft" | "full"): Promise<void> {
       await client.query(
         `UPDATE players
          SET status = 'VERIFIED'::player_status, final_price = NULL, winning_team_id = NULL, round_number = 1, updated_at = NOW()
-         WHERE status IN ('SOLD', 'UNSOLD', 'UNDER_HAMMER')`
+         WHERE status IN ('UNSOLD', 'UNDER_HAMMER')
+            OR (status = 'SOLD' AND COALESCE(final_price, 0) > 0)`
       );
     }
   });
